@@ -9219,5 +9219,9 @@
   "b1735c6043d3add0": ["Wpisz kolor, na przykład ", ["example"], "."],
   "3bc863e1b606f92e": "Wklej JSON",
   "876f52b4fc6c7c64": "Dotknij, aby dyktować",
-  "08e37e014d92d67a": "Dotknij pola wiadomości, aby dyktować, lub przytrzymaj je, aby zaznaczyć cały tekst. Aby pisać, dotknij przycisku klawiatury."
+  "08e37e014d92d67a": "Dotknij pola wiadomości, aby dyktować, lub przytrzymaj je, aby zaznaczyć cały tekst. Aby pisać, dotknij przycisku klawiatury.",
+  "d810b9fb708c57f4": "Ta aplikacja nie obsługuje Pixel Brite Link.",
+  "30c12d7bae8ba8ab": "Pixel Brite Link",
+  "c22e2623a5c3e76d": "Pixel Brite Link, szyfrowanie end-to-end",
+  "ffdbd0ad636513d1": "Komputer nie przyjął tego kodu. Kod działa raz, przez kilka minut. Utwórz na komputerze nowy i sprawdź, czy komputer jest online."
 }

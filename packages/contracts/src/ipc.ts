@@ -1209,6 +1209,14 @@ export interface DesktopBridge {
   setClientSettings: (settings: ClientSettings) => Promise<void>;
   getConnectionCatalog: () => Promise<string | null>;
   setConnectionCatalog: (catalog: string, sshTunnelClaim?: string) => Promise<boolean>;
+  /** This computer's links to other machines, by a private connection. */
+  privateConnection?: {
+    /** The loopback ports that lead to another machine. */
+    ports: () => readonly number[];
+    /** Joins another machine. `welcome` pairs this app with its server, at `port`. */
+    join: (invitation: string) => Promise<{ readonly port: number; readonly welcome: string }>;
+    remove: (port: number) => Promise<void>;
+  };
   discoverSshHosts: () => Promise<readonly DesktopDiscoveredSshHost[]>;
   resolveSshHost: (alias: string) => Promise<DesktopSshEnvironmentTarget>;
   requestSnapShotPermissions: (includeAccessibility: boolean) => Promise<void>;

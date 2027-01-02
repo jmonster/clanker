@@ -64,6 +64,7 @@ import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { usePeerLinkHosts } from "~/state/peerLinks";
 import { LoadBalancingSettings } from "./LoadBalancingSettings";
+import { PrivateConnectionSettings } from "./PrivateConnectionSettings";
 import { PullRequestRoutingSettings } from "./PullRequestRoutingSettings";
 import { Input } from "../ui/input";
 import {
@@ -1374,6 +1375,12 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
             ) : null}
           </SettingsSection>
 
+          {canReadAccess && accessServerConfig?.environment.capabilities.privateConnection ? (
+            <PrivateConnectionSettings
+              environmentId={accessEnvironmentId}
+              canWrite={canWriteAccess}
+            />
+          ) : null}
           <AlertDialog
             open={pendingDesktopServerExposureMode !== null && canManageLocalBackend}
             onOpenChange={(open) => {

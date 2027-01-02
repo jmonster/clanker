@@ -47,6 +47,7 @@ import * as DesktopState from "./DesktopState.ts";
 import * as DesktopThreadNotifications from "./DesktopThreadNotifications.ts";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
+import * as DesktopPrivateConnection from "../privateConnection/DesktopPrivateConnection.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import * as ElectronProtocol from "../electron/ElectronProtocol.ts";
@@ -257,6 +258,7 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
           Layer.mock(DesktopManagedPolicy.DesktopManagedPolicy, {}),
           Layer.succeed(DesktopPrimaryPaste.DesktopPrimaryPaste, { enabled: true }),
           Layer.succeed(DesktopClockFormat.DesktopClockFormat, { hourCycle: undefined }),
+          Layer.mock(DesktopPrivateConnection.DesktopPrivateConnection, { start: Effect.void }),
           Layer.mock(DesktopSshEnvironment.DesktopSshEnvironment, {}),
           Layer.mock(DesktopSshPasswordPrompts.DesktopSshPasswordPrompts, {}),
           Layer.mock(DesktopTelemetryPublisher.DesktopTelemetryPublisher, {}),

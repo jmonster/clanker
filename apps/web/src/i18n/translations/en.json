@@ -12752,5 +12752,30 @@
   "b6a3887f9f88accc": ["Mixed · connected on ", ["count"], " of ", ["total"]],
   "48f84d1e9a268072": ["Mixed · signed in on ", ["count"], " of ", ["total"]],
   "e093287cf174e3bb": "No permission to change it",
-  "2b2a670d42a82cb0": "Turned off"
+  "2b2a670d42a82cb0": "Turned off",
+  "27fc24a767172e59": ["Remove ", ["device"], "? It is signed out and disconnected until you add it again."],
+  "d810b9fb708c57f4": "This app can't use Pixel Brite Link.",
+  "5276696e66badd50": "Loading Pixel Brite Link…",
+  "80386b16ea11a13a": "Could not load Pixel Brite Link",
+  "0b20b7d09f0ba52a": "Could not change Pixel Brite Link",
+  "caedd9c44c612808": "Allow Pixel Brite Link",
+  "30c12d7bae8ba8ab": "Pixel Brite Link",
+  "4930c0e7135ae1f3": "This machine doesn't have the pixelbrite-link program.",
+  "2ede755d416f916b": "The connection stopped and is starting again. The server log has details.",
+  "d5ff3c859aca3865": "Relays",
+  "8a2c0aa1d6a7ef23": "Send traffic through relays",
+  "95ed61751e1ea922": ["Connected directly · ", ["address"]],
+  "8189c88586161a74": ["Connected through ", ["relay"]],
+  "ffdbd0ad636513d1": "The machine didn't accept this code. A code works once, for a few minutes. Make a new one on the machine and check that it's online.",
+  "7fb3e4dbc66ece90": "phone computer remote direct relay iroh pixel brite encrypted qr devices network",
+  "539868d05c0a1873": "Iroh relays, one address per line. They introduce your devices to this machine from other networks, so that they can connect directly. Without one, a device may connect only on this machine's network. T3 Code starts with the public relays of Iroh's makers.",
+  "cf22879028811882": "Relays carry the encrypted traffic while there is no direct path. They can't read it. Off: they only introduce a device, and it connects when a direct path exists.",
+  "64f2d9434dd35182": ["On the other device, open Settings → Environments → Add environment and scan this code or paste its link. It works once, until ", ["time"], "."],
+  "db8613574d5bfa4d": "Pixel Brite Link. Scan with the phone app",
+  "1b2fff08742ff43a": [
+    { "t": "a", "i": 1, "c": "Pixel Brite Link" },
+    " ",
+    "connects your phones and computers directly to this machine, without an account. It is end-to-end encrypted: only the two ends can read what they send, even when a relay has to carry it. T3's tunnel goes through Cloudflare, which decrypts your traffic on the way."
+  ],
+  "da544f4e9f22555d": "Add device"
 }

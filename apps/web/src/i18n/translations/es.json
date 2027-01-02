@@ -13286,5 +13286,30 @@
   "b6a3887f9f88accc": ["Mixto · conectado en ", ["count"], " de ", ["total"]],
   "48f84d1e9a268072": ["Mixto · sesión iniciada en ", ["count"], " de ", ["total"]],
   "e093287cf174e3bb": "Sin permiso para cambiarlo",
-  "2b2a670d42a82cb0": "Desactivado"
+  "2b2a670d42a82cb0": "Desactivado",
+  "27fc24a767172e59": ["¿Quitar ", ["device"], "? Se cerrará su sesión y quedará desconectado hasta que lo añadas de nuevo."],
+  "d810b9fb708c57f4": "Esta app no puede usar Pixel Brite Link.",
+  "5276696e66badd50": "Cargando Pixel Brite Link…",
+  "80386b16ea11a13a": "No se pudo cargar Pixel Brite Link",
+  "0b20b7d09f0ba52a": "No se pudo cambiar Pixel Brite Link",
+  "caedd9c44c612808": "Permitir Pixel Brite Link",
+  "30c12d7bae8ba8ab": "Pixel Brite Link",
+  "4930c0e7135ae1f3": "Esta máquina no tiene el programa pixelbrite-link.",
+  "2ede755d416f916b": "La conexión se detuvo y se está iniciando de nuevo. El registro del servidor tiene los detalles.",
+  "d5ff3c859aca3865": "Relays",
+  "8a2c0aa1d6a7ef23": "Enviar el tráfico a través de relays",
+  "95ed61751e1ea922": ["Conexión directa · ", ["address"]],
+  "8189c88586161a74": ["Conectado a través de ", ["relay"]],
+  "ffdbd0ad636513d1": "La máquina no aceptó este código. Cada código funciona una vez, durante unos minutos. Crea uno nuevo en la máquina y comprueba que esté en línea.",
+  "7fb3e4dbc66ece90": "teléfono móvil equipo ordenador remoto directo relay iroh pixel brite cifrado qr dispositivos red",
+  "539868d05c0a1873": "Relays de Iroh, una dirección por línea. Ponen en contacto tus dispositivos con esta máquina desde otras redes para que puedan conectarse directamente. Sin ninguno, puede que un dispositivo solo se conecte en la red de esta máquina. T3 Code empieza con los relays públicos de los creadores de Iroh.",
+  "cf22879028811882": "Los relays transportan el tráfico cifrado mientras no hay una ruta directa. No pueden leerlo. Desactivado: solo ponen en contacto los dispositivos, que se conectan cuando existe una ruta directa.",
+  "64f2d9434dd35182": ["En el otro dispositivo, abre Ajustes → Entornos → Añadir entorno y escanea este código o pega su enlace. Funciona una vez, hasta las ", ["time"], "."],
+  "db8613574d5bfa4d": "Pixel Brite Link. Escanéalo con la app del teléfono",
+  "1b2fff08742ff43a": [
+    { "t": "a", "i": 1, "c": "Pixel Brite Link" },
+    " ",
+    "conecta tus teléfonos y equipos directamente a esta máquina, sin una cuenta. Usa cifrado de extremo a extremo: solo los dos extremos pueden leer lo que se envían, incluso cuando tiene que transportarlo un relay. El túnel de T3 pasa por Cloudflare, que descifra tu tráfico por el camino."
+  ],
+  "da544f4e9f22555d": "Añadir dispositivo"
 }

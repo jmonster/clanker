@@ -13534,5 +13534,30 @@
   "b6a3887f9f88accc": ["Gemischt · verbunden auf ", ["count"], " von ", ["total"]],
   "48f84d1e9a268072": ["Gemischt · angemeldet auf ", ["count"], " von ", ["total"]],
   "e093287cf174e3bb": "Keine Berechtigung zum Ändern",
-  "2b2a670d42a82cb0": "Ausgeschaltet"
+  "2b2a670d42a82cb0": "Ausgeschaltet",
+  "27fc24a767172e59": [["device"], " entfernen? Das Gerät wird abgemeldet und getrennt, bis du es erneut hinzufügst."],
+  "d810b9fb708c57f4": "Diese App kann Pixel Brite Link nicht verwenden.",
+  "5276696e66badd50": "Pixel Brite Link wird geladen…",
+  "80386b16ea11a13a": "Pixel Brite Link konnte nicht geladen werden",
+  "0b20b7d09f0ba52a": "Pixel Brite Link konnte nicht geändert werden",
+  "caedd9c44c612808": "Pixel Brite Link erlauben",
+  "30c12d7bae8ba8ab": "Pixel Brite Link",
+  "4930c0e7135ae1f3": "Auf diesem Rechner fehlt das Programm pixelbrite-link.",
+  "2ede755d416f916b": "Die Verbindung wurde beendet und startet neu. Details stehen im Serverprotokoll.",
+  "d5ff3c859aca3865": "Relays",
+  "8a2c0aa1d6a7ef23": "Daten über Relays senden",
+  "95ed61751e1ea922": ["Direkt verbunden · ", ["address"]],
+  "8189c88586161a74": ["Verbunden über ", ["relay"]],
+  "ffdbd0ad636513d1": "Der Rechner hat diesen Code nicht angenommen. Ein Code funktioniert einmal und nur ein paar Minuten lang. Erstelle auf dem Rechner einen neuen und prüfe, ob er online ist.",
+  "7fb3e4dbc66ece90": "smartphone handy computer fernzugriff direkt relay iroh pixel brite verschlüsselt qr geräte netzwerk",
+  "539868d05c0a1873": "Iroh-Relays, eine Adresse pro Zeile. Sie stellen den Kontakt zwischen deinen Geräten in anderen Netzwerken und diesem Rechner her, damit sie sich direkt verbinden können. Ohne Relay klappt die Verbindung womöglich nur im Netzwerk dieses Rechners. T3 Code startet mit den öffentlichen Relays der Iroh-Entwickler.",
+  "cf22879028811882": "Relays übertragen die verschlüsselten Daten, solange es keinen direkten Weg gibt. Sie können sie nicht lesen. Aus: Sie stellen nur den Kontakt her, und ein Gerät verbindet sich, sobald es einen direkten Weg gibt.",
+  "64f2d9434dd35182": ["Öffne auf dem anderen Gerät Einstellungen → Umgebungen → Umgebung hinzufügen und scanne diesen Code oder füge seinen Link ein. Er funktioniert einmal, bis ", ["time"], "."],
+  "db8613574d5bfa4d": "Pixel Brite Link. Mit der Smartphone-App scannen",
+  "1b2fff08742ff43a": [
+    { "t": "a", "i": 1, "c": "Pixel Brite Link" },
+    " ",
+    "verbindet deine Smartphones und Computer ohne Konto direkt mit diesem Rechner. Die Verbindung ist Ende-zu-Ende-verschlüsselt: Nur die beiden verbundenen Geräte können lesen, was sie einander senden, auch wenn ein Relay es übertragen muss. Der Tunnel von T3 läuft über Cloudflare, wo deine Daten unterwegs entschlüsselt werden."
+  ],
+  "da544f4e9f22555d": "Gerät hinzufügen"
 }

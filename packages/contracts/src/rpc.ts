@@ -42,6 +42,13 @@ import {
   PeerLinkThreadReadError,
 } from "./peerLink.ts";
 import {
+  PrivateConnectionError,
+  PrivateConnectionInvitation,
+  PrivateConnectionRemoveInput,
+  PrivateConnectionSettings,
+  PrivateConnectionState,
+} from "./privateConnection.ts";
+import {
   ChatGptReconnectProfileInput,
   ChatGptReconnectProfile,
   ChatGptImportProfileInput,
@@ -681,6 +688,10 @@ export const WS_METHODS = {
   peerLinksThreadItem: "peerLinks.threadItem",
   peerLinksPairClient: "peerLinks.pairClient",
   peerLinksPairLink: "peerLinks.pairLink",
+  privateConnectionSubscribe: "privateConnection.subscribe",
+  privateConnectionConfigure: "privateConnection.configure",
+  privateConnectionInvite: "privateConnection.invite",
+  privateConnectionRemove: "privateConnection.remove",
   serverGetSettings: "server.getSettings",
   serverUpdateSettings: "server.updateSettings",
   serverDiscoverSourceControl: "server.discoverSourceControl",
@@ -1191,6 +1202,29 @@ const WsPeerLinksPairLinkRpc = Rpc.make(WS_METHODS.peerLinksPairLink, {
 const WsPeerLinksAnswerRequestRpc = Rpc.make(WS_METHODS.peerLinksAnswerRequest, {
   payload: PeerLinkRequestAnswerInput,
   error: Schema.Union([PeerLinkRequestError, EnvironmentAuthorizationError]),
+});
+
+const WsPrivateConnectionSubscribeRpc = Rpc.make(WS_METHODS.privateConnectionSubscribe, {
+  payload: Schema.Struct({}),
+  success: PrivateConnectionState,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+const WsPrivateConnectionConfigureRpc = Rpc.make(WS_METHODS.privateConnectionConfigure, {
+  payload: PrivateConnectionSettings,
+  error: Schema.Union([PrivateConnectionError, EnvironmentAuthorizationError]),
+});
+
+const WsPrivateConnectionInviteRpc = Rpc.make(WS_METHODS.privateConnectionInvite, {
+  payload: Schema.Struct({}),
+  success: PrivateConnectionInvitation,
+  error: Schema.Union([PrivateConnectionError, EnvironmentAuthorizationError]),
+});
+
+const WsPrivateConnectionRemoveRpc = Rpc.make(WS_METHODS.privateConnectionRemove, {
+  payload: PrivateConnectionRemoveInput,
+  error: Schema.Union([PrivateConnectionError, EnvironmentAuthorizationError]),
 });
 
 // No in-tree caller; installed Swift TestFlight builds still request it.
@@ -2872,6 +2906,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsPeerLinksLinkRpc,
   WsPeerLinksUnlinkRpc,
   WsPeerLinksAnswerRequestRpc,
+  WsPrivateConnectionSubscribeRpc,
+  WsPrivateConnectionConfigureRpc,
+  WsPrivateConnectionInviteRpc,
+  WsPrivateConnectionRemoveRpc,
   WsPeerLinksSubscribeThreadRpc,
   WsPeerLinksThreadHistoryPageRpc,
   WsPeerLinksThreadItemRpc,

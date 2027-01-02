@@ -147,6 +147,7 @@ import { CanRememberProjectApproval } from "./orchestration-v2/CommandPolicy.ts"
 import * as PeerClientPairing from "./peer/PeerClientPairing.ts";
 import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
+import * as PrivateConnection from "./privateConnection/PrivateConnection.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
 import * as ThreadHandoff from "./peer/handoff/ThreadHandoff.ts";
 
@@ -3540,6 +3541,7 @@ const layerWsRpc = (
         const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
         const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
         const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
+        const privateConnection = yield* PrivateConnection.PrivateConnection;
         const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
         const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
         const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
@@ -4397,6 +4399,11 @@ const layerWsRpc = (
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
               Effect.andThen(peerLinkRequests.answer(input)),
             ),
+          [WS_METHODS.privateConnectionSubscribe]: () => privateConnection.state,
+          [WS_METHODS.privateConnectionConfigure]: (input) => privateConnection.configure(input),
+          [WS_METHODS.privateConnectionInvite]: () => privateConnection.invite,
+          [WS_METHODS.privateConnectionRemove]: ({ deviceId }) =>
+            privateConnection.remove(deviceId),
           [WS_METHODS.toolsAgentMcpServers]: () => agentMcpServers.list,
           [WS_METHODS.toolsList]: Effect.fnUntraced(function* (input) {
             const thread =
@@ -5311,6 +5318,7 @@ export const layer = Layer.unwrap(
     const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
+    const privateConnection = yield* PrivateConnection.PrivateConnection;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
     const sql = yield* SqlClient.SqlClient;
     return makeWsRoute((connection) =>
@@ -5362,6 +5370,7 @@ export const layer = Layer.unwrap(
               Layer.provide(Layer.succeed(PeerLinkRequests.PeerLinkRequests, peerLinkRequests)),
               Layer.provide(Layer.succeed(PeerThreadRelay.PeerThreadRelay, peerThreadRelay)),
               Layer.provide(Layer.succeed(PeerClientPairing.PeerClientPairing, peerClientPairing)),
+              Layer.provide(Layer.succeed(PrivateConnection.PrivateConnection, privateConnection)),
               Layer.provide(Layer.succeed(ThreadHandoff.ThreadHandoff, threadHandoff)),
               Layer.provide(
                 SourceControlDiscovery.layer.pipe(

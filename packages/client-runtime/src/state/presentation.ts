@@ -21,7 +21,7 @@ import {
   type EnvironmentServerConfig,
 } from "../connection/presentation.ts";
 import { type EnvironmentCatalogState, enabledEnvironmentIds } from "./connections.ts";
-import { hasRelayRoute } from "../connection/routes.ts";
+import { canConnectOffline, hasRelayRoute } from "../connection/routes.ts";
 
 function mapsEqual<K, V>(left: ReadonlyMap<K, V>, right: ReadonlyMap<K, V>): boolean {
   if (left.size !== right.size) {
@@ -262,6 +262,7 @@ export interface EnvironmentConnectionSummary {
   readonly environmentLabel: string;
   readonly displayUrl: string;
   readonly isRelayManaged: boolean;
+  readonly canConnectOffline?: boolean;
   readonly isEnabled: boolean;
   readonly isPinned: boolean;
   readonly connectionState: EnvironmentConnectionPhase;
@@ -286,6 +287,7 @@ export function projectEnvironmentConnectionSummary(
     environmentLabel: environment.entry.target.label,
     displayUrl: connectionCatalogDisplayUrl(environment.entry) ?? "",
     isRelayManaged: hasRelayRoute(environment.entry),
+    canConnectOffline: canConnectOffline(environment.entry),
     isEnabled: environment.entry.enabled,
     isPinned: environment.entry.pinned === true,
     connectionState: environment.connection.phase,
@@ -357,6 +359,7 @@ export function createEnvironmentSummaryAtoms(input: {
         previous.environmentLabel === next.environmentLabel &&
         previous.displayUrl === next.displayUrl &&
         previous.isRelayManaged === next.isRelayManaged &&
+        previous.canConnectOffline === next.canConnectOffline &&
         previous.isEnabled === next.isEnabled &&
         previous.isPinned === next.isPinned &&
         previous.connectionState === next.connectionState &&

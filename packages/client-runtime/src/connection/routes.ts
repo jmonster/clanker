@@ -22,12 +22,14 @@ import {
   RelayConnectionTarget,
   SshConnectionTarget,
 } from "./model.ts";
+import { isPrivateAddress } from "./privateAddress.ts";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 export type ConnectionRouteKind =
   | "relay"
   | "loopback"
+  | "private"
   | "lan"
   | "tailnet"
   | "vpn"
@@ -142,6 +144,7 @@ export function connectionRouteKind(route: ConnectionRoute): ConnectionRouteKind
     case "BearerConnectionTarget": {
       const hostname = routeHostname(route);
       if (hostname === null) return "public";
+      if (isPrivateAddress(routeHttpBaseUrl(route))) return "private";
       const profile = Option.getOrNull(route.profile);
       return directAddressKind(
         hostname,
@@ -152,14 +155,15 @@ export function connectionRouteKind(route: ConnectionRoute): ConnectionRouteKind
 }
 
 /**
- * Whether the route's address reaches the same machine on every network: TLS
- * proves who answers, and loopback cannot move. Any other plain http address,
- * a tailnet one too once Tailscale is down, can belong to another machine after
- * a network change, so an answer from it is not kept.
+ * Whether the route's address reaches the same machine on every network: TLS or a private
+ * connection's key proves who answers, and loopback cannot move. Any other plain http address, a
+ * tailnet one too once Tailscale is down, can belong to another machine after a network change,
+ * so an answer from it is not kept.
  */
 export function routeKeepsItsHost(route: ConnectionRoute): boolean {
   if (routeHttpBaseUrl(route)?.startsWith("https:") === true) return true;
-  return connectionRouteKind(route) === "loopback";
+  const kind = connectionRouteKind(route);
+  return kind === "loopback" || kind === "private";
 }
 
 /**
@@ -195,6 +199,7 @@ export function indirectUploadRoute(
 
 /** A loopback or LAN host answers within a few seconds or is not there. */
 export function isNearbyAddress(httpBaseUrl: string): boolean {
+  if (isPrivateAddress(httpBaseUrl)) return false;
   try {
     const kind = directAddressKind(new URL(httpBaseUrl).hostname);
     return kind === "loopback" || kind === "lan";
@@ -205,6 +210,7 @@ export function isNearbyAddress(httpBaseUrl: string): boolean {
 
 const ROUTE_KIND_RANK: Record<ConnectionRouteKind, number> = {
   loopback: 0,
+  private: 0,
   lan: 1,
   tailnet: 2,
   vpn: 2,
@@ -265,13 +271,15 @@ export const T3_CONNECT_NAME = "T3 Connect";
 
 /** What a direct address is called; a public one by its hostname. */
 export function addressLabelText(
-  kind: ReturnType<typeof directAddressKind>,
+  kind: ReturnType<typeof directAddressKind> | "private",
   httpBaseUrl: string | null,
   resolve: M = mSource,
 ): string {
   switch (kind) {
     case "loopback":
       return resolve(msg("This device"));
+    case "private":
+      return resolve(msg("Pixel Brite Link"));
     case "lan":
       return "LAN";
     case "tailnet":
@@ -312,7 +320,7 @@ export function connectionRouteAddress(route: ConnectionRoute): string | null {
     const profile = Option.getOrNull(route.profile);
     return profile?._tag === "SshConnectionProfile" ? profile.target.alias : null;
   }
-  return routeHttpBaseUrl(route);
+  return connectionRouteKind(route) === "private" ? null : routeHttpBaseUrl(route);
 }
 
 /** Learned routes alone must not make relay environments manually retryable. */
@@ -478,6 +486,16 @@ export function sendsTokenInClear(
 export function usableRoutes(entry: ConnectionCatalogEntry): ReadonlyArray<ConnectionRoute> {
   const routes = connectionRoutes(entry);
   return routes.filter((route) => !sendsTokenInClear(routes, route));
+}
+
+/** The default internet path can disappear while a paired host still answers on Wi-Fi. */
+export function canConnectOffline(entry: ConnectionCatalogEntry): boolean {
+  return usableRoutes(entry).some((route) => {
+    if (route.target._tag === "PrimaryConnectionTarget") return true;
+    if (signsInThroughConnect(route)) return false;
+    const kind = connectionRouteKind(route);
+    return kind === "loopback" || kind === "private" || kind === "lan";
+  });
 }
 
 export interface ReportedEndpoint {

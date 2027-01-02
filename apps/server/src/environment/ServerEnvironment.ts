@@ -338,6 +338,7 @@ export const make = Effect.gen(function* () {
       delegationClaims: true,
       mcpApprovalCodes: true,
       peerLinkPairingCodes: true,
+      privateConnection: true,
       mcpHostedApproval: true,
       shellThreadFamilies: true,
       shellOlderSettled: true,

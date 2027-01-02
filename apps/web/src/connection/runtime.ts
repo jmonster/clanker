@@ -18,6 +18,7 @@ import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import * as Runtime from "../lib/runtime";
 import * as BackgroundActivityReporter from "../lib/backgroundActivityReporter";
 import * as ConnectionPlatform from "./platform";
+import { privateConnection } from "./privateConnection";
 
 /** Only the local machine's environment feeds theme palettes; skip remote theme streams unless local is off and host lookup runs asynchronously. */
 export function shouldSubscribeEnvironmentThemes(target: ConnectionTarget): boolean {
@@ -75,9 +76,10 @@ const layerProvidedClientConnection = layerClientState.pipe(
   ),
 );
 
-const layerConnection = BackgroundActivityReporter.layer.pipe(
-  Layer.provideMerge(layerProvidedClientConnection),
-);
+const layerConnection = Layer.mergeAll(
+  BackgroundActivityReporter.layer,
+  privateConnection.layerCleanup,
+).pipe(Layer.provideMerge(layerProvidedClientConnection));
 
 /**
  * A guest has no session here. Building the connection would open the page origin's environment

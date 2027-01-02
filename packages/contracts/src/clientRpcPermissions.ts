@@ -9,6 +9,7 @@ import {
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
   AuthSourceControlWriteScope,
+  AuthStandardClientScopes,
   AuthTerminalOperateScope,
   type AuthEnvironmentScope,
   mcpClientScopes,
@@ -112,6 +113,9 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.peerLinksAnswerRequest]: AuthAccessWriteScope,
   [WS_METHODS.peerLinksPairClient]: AuthAccessWriteScope,
   [WS_METHODS.peerLinksPairLink]: AuthAccessWriteScope,
+  [WS_METHODS.privateConnectionConfigure]: AuthAccessWriteScope,
+  [WS_METHODS.privateConnectionInvite]: AuthAccessWriteScope,
+  [WS_METHODS.privateConnectionRemove]: AuthAccessWriteScope,
   // Moving a thread ends its work here and starts it on the linked environment.
   [WS_METHODS.threadHandoffStart]: AuthOrchestrationOperateScope,
   [WS_METHODS.threadHandoffCancel]: AuthOrchestrationOperateScope,
@@ -146,6 +150,10 @@ export function clientRpcRequiredScopes(
   if (method === WS_METHODS.peerLinksPairLink && input !== undefined) {
     const held = mcpClientScopes(decodeLinkPairing(input).access);
     return [AuthAccessWriteScope, ...held];
+  }
+  // The invited device signs in with the standard scopes.
+  if (method === WS_METHODS.privateConnectionInvite) {
+    return AuthStandardClientScopes;
   }
   if (method === WS_METHODS.guestShareCreate) {
     return [AuthAccessWriteScope, AuthOrchestrationReadScope];

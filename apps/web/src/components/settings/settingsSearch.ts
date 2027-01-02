@@ -1785,6 +1785,14 @@ const SETTINGS_ROWS = [
     ],
   },
   {
+    id: "private-connection",
+    title: msg("Pixel Brite Link"),
+    to: "/settings/access",
+    searchTerms: [
+      msg("phone computer remote direct relay iroh pixel brite encrypted qr devices network"),
+    ],
+  },
+  {
     id: "linked-environments",
     peerLinksOnly: true,
     title: msg("Linked environments"),

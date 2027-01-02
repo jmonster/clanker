@@ -8737,5 +8737,9 @@
   "b1735c6043d3add0": ["Gib eine Farbe ein, zum Beispiel ", ["example"], "."],
   "3bc863e1b606f92e": "JSON einfügen",
   "876f52b4fc6c7c64": "Zum Diktieren tippen",
-  "08e37e014d92d67a": "Tippe zum Diktieren auf das Nachrichtenfeld. Halte es gedrückt, um alles auszuwählen. Tippe zum Schreiben auf die Tastaturtaste."
+  "08e37e014d92d67a": "Tippe zum Diktieren auf das Nachrichtenfeld. Halte es gedrückt, um alles auszuwählen. Tippe zum Schreiben auf die Tastaturtaste.",
+  "d810b9fb708c57f4": "Diese App kann Pixel Brite Link nicht verwenden.",
+  "30c12d7bae8ba8ab": "Pixel Brite Link",
+  "c22e2623a5c3e76d": "Pixel Brite Link, Ende-zu-Ende-verschlüsselt",
+  "ffdbd0ad636513d1": "Der Rechner hat diesen Code nicht angenommen. Ein Code funktioniert einmal und nur ein paar Minuten lang. Erstelle auf dem Rechner einen neuen und prüfe, ob er online ist."
 }

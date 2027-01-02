@@ -5,6 +5,28 @@ Never downgrade HTTPS or fall back to loopback. Changing the route set revokes P
 Reordering preserves it. Keep [identity repair state](../../apps/server/src/environment/ServerEnvironment.ts)
 across competing initializers.
 
+## Pixel Brite Link
+
+[`PrivateConnection`](../../apps/server/src/privateConnection/PrivateConnection.ts) runs the
+`pixelbrite-link` program beside the server. The phone app links the same library, and the
+desktop app runs the same program once per link. Each link is a loopback port on the device whose
+TCP connections reach the server's loopback port over Iroh.
+
+- **Bytes pass through untouched**, so the `Host` header is the device's `127.0.0.1:<port>` at both
+  ends. DPoP proofs, origins and WebSocket upgrades depend on that. Don't rewrite requests on the way.
+- **A loopback address that is another machine.** Its route kind is `private`, not `loopback`. Ask
+  `isPrivateAddress` before you treat a loopback address as this computer.
+- **Two admissions.** The program lets in only devices that used an invitation. That
+  grants no access to the server: the device still pairs, and its session has its own scopes and
+  revocation. The server makes the pairing code when a device joins and hands it over the link, so
+  none exists before. It stores the device once the program says it is in, because the program lets
+  in every stored device without asking.
+- **A device's sessions carry its ID** as their subject, `private-connection:<device ID>`, so that
+  removing the device ends them too.
+- **A copied state folder stays off.** The stored key is this server's identity on the relays, and
+  two servers with one key take the device from each other.
+- **The device's port never changes**, because it is the saved route's address.
+
 ## Peer links
 
 - [Peer calls](../../apps/server/src/peer/PeerLinks.ts) intersect `T3-Mode-Limit` with the target's grant.

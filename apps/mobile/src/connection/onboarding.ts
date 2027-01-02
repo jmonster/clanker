@@ -6,6 +6,7 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 
+import { privateConnection } from "./privateConnection";
 import { connectionAtomRuntime } from "./runtime";
 
 const onboardingScheduler = createAtomCommandScheduler();
@@ -24,7 +25,11 @@ export const connectPairingUrl = createRuntimeCommand(connectionAtomRuntime, {
     readonly expectedEnvironmentId?: EnvironmentId;
   }) =>
     ConnectionOnboarding.ConnectionOnboarding.pipe(
-      Effect.flatMap((onboarding) => onboarding.registerPairing(input)),
+      Effect.flatMap((onboarding) =>
+        privateConnection.pair(input.pairingUrl, (pairingUrl) =>
+          onboarding.registerPairing({ ...input, pairingUrl }),
+        ),
+      ),
     ),
 });
 

@@ -30,6 +30,7 @@ export interface EnvironmentStatusLine {
 export const CONNECTION_ROUTE_ICONS = {
   relay: "cloud",
   loopback: "desktopcomputer",
+  private: "lock",
   lan: "wifi",
   tailnet: "point.3.connected.trianglepath.dotted",
   vpn: "lock",

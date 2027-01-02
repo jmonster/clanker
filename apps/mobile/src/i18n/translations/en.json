@@ -8091,5 +8091,9 @@
   "b1735c6043d3add0": ["Enter a color such as ", ["example"], "."],
   "3bc863e1b606f92e": "Paste JSON",
   "876f52b4fc6c7c64": "Tap to dictate",
-  "08e37e014d92d67a": "Tap the message field to dictate or hold it to select all. Tap the keyboard button to type."
+  "08e37e014d92d67a": "Tap the message field to dictate or hold it to select all. Tap the keyboard button to type.",
+  "d810b9fb708c57f4": "This app can't use Pixel Brite Link.",
+  "30c12d7bae8ba8ab": "Pixel Brite Link",
+  "c22e2623a5c3e76d": "Pixel Brite Link, end-to-end encrypted",
+  "ffdbd0ad636513d1": "The machine didn't accept this code. A code works once, for a few minutes. Make a new one on the machine and check that it's online."
 }

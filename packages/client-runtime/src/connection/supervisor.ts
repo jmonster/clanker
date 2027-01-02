@@ -40,6 +40,7 @@ import { safeErrorLogAttributes } from "../errors/safeLog.ts";
 import { RELAY_TIMEOUT_HINT } from "../errors/network.ts";
 import * as ConnectionWakeups from "./wakeups.ts";
 import {
+  canConnectOffline,
   connectionRouteId,
   connectionRouteKind,
   connectionRoutes,
@@ -413,14 +414,12 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   const connectivity = yield* Connectivity.Connectivity;
   const driver = yield* ConnectionDriver.ConnectionDriver;
   const wakeups = yield* ConnectionWakeups.ConnectionWakeups;
-  // The primary environment served this client or runs beside it on loopback,
-  // so the device reporting offline (often wrongly) never parks it. The report
-  // still probes its live session, like any other network change.
-  const targetNetwork = (network: NetworkStatus): NetworkStatus =>
-    network === "offline" && target._tag === "PrimaryConnectionTarget" ? "unknown" : network;
+  // Keep the raw offline signal for probing the socket, even when it can't rule out a route.
+  const targetNetwork = (network: NetworkStatus, latest: ConnectionCatalogEntry): NetworkStatus =>
+    network === "offline" && canConnectOffline(latest) ? "unknown" : network;
   const initialIntent: SupervisorIntent = {
     desired: options?.initiallyDesired ?? false,
-    network: targetNetwork(yield* connectivity.status),
+    network: targetNetwork(yield* connectivity.status, entry),
   };
   const intent = yield* Ref.make(initialIntent);
   const signals = yield* Queue.unbounded<SupervisorSignal>();
@@ -1189,7 +1188,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
 
   let wokeDuringSetup = false;
   const waitForEstablishmentInterrupt = Effect.fnUntraced(function* (ignoreOffline: boolean) {
-    // A primary attempt keeps running through an offline report, so the
+    // A local attempt keeps running through an offline report, so the
     // network returning restarts it in case it stalled meanwhile.
     let deviceOffline = (yield* connectivity.status) === "offline";
     for (;;) {
@@ -1205,11 +1204,8 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
           }
           break;
         case "NetworkChanged":
-          if (target._tag !== "PrimaryConnectionTarget") {
-            if (next.network === "offline" && !ignoreOffline) {
-              return false;
-            }
-          } else if (next.network === "offline") {
+          if (next.network === "offline") {
+            if (!ignoreOffline && (yield* Ref.get(intent)).network === "offline") return false;
             deviceOffline = true;
           } else if (deviceOffline) {
             return true;
@@ -2138,21 +2134,17 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
     (self) => Effect.forkScoped(self),
   );
 
-  const applyNetwork = (network: NetworkStatus) =>
-    Ref.modify(intent, (current) => {
-      const next = targetNetwork(network);
+  const applyNetwork = Effect.fnUntraced(function* (network: NetworkStatus) {
+    const next = targetNetwork(network, yield* Ref.get(currentEntry));
+    const changed = yield* Ref.modify(intent, (current) => {
       return current.network === next
         ? [false, current]
         : ([true, { ...current, network: next }] as const);
-    }).pipe(
-      Effect.flatMap((changed) =>
-        changed
-          ? (network === "offline" ? Effect.void : forgetSilentRoutes).pipe(
-              Effect.andThen(signal({ _tag: "NetworkChanged", network })),
-            )
-          : Effect.void,
-      ),
-    );
+    });
+    if (!changed) return;
+    if (network !== "offline") yield* forgetSilentRoutes;
+    yield* signal({ _tag: "NetworkChanged", network });
+  });
   // A restarted listener may have missed changes while it was down.
   yield* keepRunning(
     "network-listener",

@@ -17,6 +17,7 @@ import type {
 } from "@t3tools/contracts/ipc";
 import type { AdvertisedEndpoint } from "@t3tools/contracts/remoteAccess";
 import type { ServerDirectEndpoint } from "@t3tools/contracts/server";
+import { PRIVATE_CONNECTION_PROTOCOL } from "@t3tools/contracts/privateConnection";
 import {
   getDesktopUpdateDownloadedVersion,
   resolveDesktopUpdateButtonAction,
@@ -222,14 +223,12 @@ export function parseRemotePairingFields(
     readonly pairingCode: string;
   },
   resolve: MessageResolver = mSource,
-): {
-  readonly host: string;
-  readonly pairingCode: string;
-} {
+): { readonly host: string; readonly pairingCode: string } | { readonly pairingUrl: string } {
   const parsedPairingUrl = parsePairingUrlFields(input.host);
   if (parsedPairingUrl) return parsedPairingUrl;
 
   const host = input.host.trim();
+  if (URL.parse(host)?.protocol === PRIVATE_CONNECTION_PROTOCOL) return { pairingUrl: host };
   const pairingCode = input.pairingCode.trim();
   if (!host) {
     throw new Error(resolve(msg("Enter a backend host.")));

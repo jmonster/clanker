@@ -7,6 +7,7 @@ import type { M } from "gt-i18n";
 import { type MarkedText, resolveMarkedText } from "../errors/translatable.ts";
 import type { ConnectionCatalogEntry } from "./catalog.ts";
 import type { ConnectionTarget, SupervisorConnectionState } from "./model.ts";
+import { isPrivateAddress } from "./privateAddress.ts";
 import { connectionRouteId, connectionRoutes, routeHttpBaseUrl } from "./routes.ts";
 
 export type EnvironmentConnectionPhase =
@@ -240,7 +241,9 @@ export function connectionCatalogDisplayUrl(entry: ConnectionCatalogEntry): stri
     case "RelayConnectionTarget":
       return null;
     case "BearerConnectionTarget":
-      return Option.isSome(entry.profile) && entry.profile.value._tag === "BearerConnectionProfile"
+      return Option.isSome(entry.profile) &&
+        entry.profile.value._tag === "BearerConnectionProfile" &&
+        !isPrivateAddress(entry.profile.value.httpBaseUrl)
         ? entry.profile.value.httpBaseUrl
         : null;
     case "SshConnectionTarget":

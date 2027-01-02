@@ -3,7 +3,11 @@ import { msg, useGT, useMessages } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { ConnectionTraceId } from "./ConnectionTraceId";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { hasSavedBearerRoute, hostFreezeNotice } from "@t3tools/client-runtime/connection";
+import {
+  connectionRouteKind,
+  hasSavedBearerRoute,
+  hostFreezeNotice,
+} from "@t3tools/client-runtime/connection";
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
@@ -81,6 +85,8 @@ export function ConnectionEnvironmentRow(props: {
   const canRetry = presentation !== null && hasSavedBearerRoute(presentation.entry);
   const { diagnosis } = useConnectionDiagnosis(props.environment.environmentId, presentation);
   const enabled = props.environment.isEnabled && !unsupported;
+  const isPrivate = presentation !== null && connectionRouteKind(presentation.entry) === "private";
+  const hasEditableUrl = !props.environment.isRelayManaged && !isPrivate;
   const statusLabel = connectionStatusLabel(props.environment, m);
   const statusTraceId = enabled ? props.environment.connectionErrorTraceId : null;
   const hasConnectionFailure = enabled && props.environment.connectionError !== null;
@@ -142,9 +148,12 @@ export function ConnectionEnvironmentRow(props: {
               {props.environment.environmentLabel}
             </Text>
           </View>
-          {!props.environment.isRelayManaged && props.environment.displayUrl.trim() ? (
+          {isPrivate ||
+          (!props.environment.isRelayManaged && props.environment.displayUrl.trim()) ? (
             <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-              {props.environment.displayUrl}
+              {isPrivate
+                ? gt`Pixel Brite Link, end-to-end encrypted`
+                : props.environment.displayUrl}
             </Text>
           ) : null}
           {diagnosis ? (
@@ -253,7 +262,8 @@ export function ConnectionEnvironmentRow(props: {
             <Text className="text-sm text-foreground-muted">
               {gt`Managed by ${{ product: "T3 Connect" }}. Tunnel details update automatically.`}
             </Text>
-          ) : (
+          ) : null}
+          {hasEditableUrl ? (
             <ConnectionFormField
               label="URL"
               autoCapitalize="none"
@@ -263,11 +273,11 @@ export function ConnectionEnvironmentRow(props: {
               value={url}
               onChangeText={setUrl}
             />
-          )}
+          ) : null}
 
           {Platform.OS === "android" ? (
             <View className="flex-row items-center justify-end gap-2">
-              {props.environment.isRelayManaged ? null : (
+              {hasEditableUrl ? (
                 <View className="flex-1">
                   <Button
                     label={gt`Save`}
@@ -278,7 +288,7 @@ export function ConnectionEnvironmentRow(props: {
                     }}
                   />
                 </View>
-              )}
+              ) : null}
               <IconButton
                 accessibilityLabel={gt`Reconnect environment`}
                 icon="arrow.clockwise"
@@ -295,7 +305,7 @@ export function ConnectionEnvironmentRow(props: {
             </View>
           ) : (
             <View className="flex-row justify-end gap-2">
-              {props.environment.isRelayManaged ? null : (
+              {hasEditableUrl ? (
                 <Pressable
                   className="min-h-[42px] flex-1 flex-row items-center justify-center gap-1.5 rounded-[14px] bg-primary px-3.5 py-2.5 active:opacity-70"
                   onPress={handleSave}
@@ -310,7 +320,7 @@ export function ConnectionEnvironmentRow(props: {
                     {gt`Save`.toUpperCase()}
                   </Text>
                 </Pressable>
-              )}
+              ) : null}
 
               <Pressable
                 accessibilityRole="button"

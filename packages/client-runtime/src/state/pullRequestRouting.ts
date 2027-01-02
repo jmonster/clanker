@@ -25,6 +25,7 @@ import {
   pullRequestRoutingConnectionKey,
 } from "../connection/pullRequestRoutingPermissions.ts";
 import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
+import { isPrivateAddress } from "../connection/privateAddress.ts";
 import * as ConnectionProfileStore from "../connection/profileStore.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import {
@@ -176,7 +177,7 @@ function isLocal(entry: ConnectionCatalogEntry): boolean {
       : Option.isSome(entry.profile) && entry.profile.value._tag === "BearerConnectionProfile"
         ? entry.profile.value.httpBaseUrl
         : undefined;
-  if (url === undefined) return false;
+  if (url === undefined || isPrivateAddress(url)) return false;
   try {
     return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname);
   } catch {

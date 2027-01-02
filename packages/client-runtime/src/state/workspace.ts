@@ -101,8 +101,14 @@ function projectWorkspaceConnectionState(input: {
   readonly networkStatus: NetworkStatus;
   readonly environments: ReadonlyArray<WorkspaceEnvironment>;
 }): WorkspaceConnectionState {
-  const activeEnvironments = input.environments.filter((environment) => environment.isEnabled);
-  const leftOut = leftOutEnvironmentIds(input.environments);
+  const enabled = input.environments.filter((environment) => environment.isEnabled);
+  const local =
+    input.networkStatus === "offline"
+      ? enabled.filter((environment) => environment.canConnectOffline)
+      : [];
+  const activeEnvironments = local.length > 0 ? local : enabled;
+  const networkStatus = local.length > 0 ? "unknown" : input.networkStatus;
+  const leftOut = leftOutEnvironmentIds(activeEnvironments);
   const reportedEnvironments = activeEnvironments.filter(
     (environment) => !leftOut.has(environment.environmentId),
   );
@@ -119,16 +125,16 @@ function projectWorkspaceConnectionState(input: {
     isLoadingConnections: !input.isReady,
     hasConnections: input.environments.length > 0,
     hasReadyEnvironment:
-      input.networkStatus !== "offline" &&
+      networkStatus !== "offline" &&
       activeEnvironments.some((environment) => environment.connectionState === "connected"),
     hasConnectingEnvironment: connectingEnvironments.length > 0,
     connectingEnvironments,
-    connectionState: overallConnectionState(reportedEnvironments, input.networkStatus),
+    connectionState: overallConnectionState(reportedEnvironments, networkStatus),
     connectionError: failedEnvironment?.connectionError ?? null,
     ...(failedEnvironment?.i18nConnectionError !== undefined
       ? { i18nConnectionError: failedEnvironment.i18nConnectionError }
       : {}),
-    networkStatus: input.networkStatus,
+    networkStatus,
   };
 }
 

@@ -30,6 +30,20 @@ No account required. Only use plain HTTP on a trusted network. **Keep pairing li
 2. On the phone add an environment and choose **Scan QR code** or paste the link, then connect. On a computer open the pairing URL. For plain HTTP use the direct URL since [app.t3.codes](https://app.t3.codes) needs HTTPS.
 3. After 30 days of inactivity, pair again. For a lost link, [revoke it and any unknown sessions](#manage-or-revoke-access) before making another.
 
+### Pixel Brite Link
+
+[Pixel Brite Link](https://pixelbrite.site) takes your phones and computers to your machine without an account, a VPN or an open port. The two ends find a direct path to each other, on the same Wi-Fi or across the internet. Everything is encrypted from one end to the other, so only they can read what they send.
+
+T3 Connect works differently. It sends your traffic through a Cloudflare tunnel, which encrypts it on each part of the way and decrypts it at Cloudflare in between.
+
+On the machine, turn on **Settings → Sharing & access → Allow Pixel Brite Link**. Then choose **Add device**. On the other device, open **Settings → Environments → Add environment** and scan the code or paste its link. The code works once, for a few minutes. The device stays connected until you remove it. If the machine is already listed, choose **Add route** in its environment instead. A computer needs the desktop app, because a browser can't use Pixel Brite Link.
+
+- **Relays**: Two devices on different networks need an introduction before they can connect directly. T3 Code starts with the [public relays](https://docs.iroh.computer/iroh-services/relays/public) of Iroh's makers, who offer them for development and hobby use. To use others, replace them with the addresses of [Iroh relays](https://github.com/n0-computer/iroh/tree/main/iroh-relay) that you run or trust. Without any, a device may connect only on the machine's own network.
+- **Send traffic through relays**: Some networks allow no direct path. A relay then carries the encrypted traffic, which it can't read. Turn this off to connect by a direct path only.
+- **Remove a device**: Choose **Remove** beside it under **Pixel Brite Link**. This disconnects it and ends its sign-in.
+
+Both computers need the `pixelbrite-link` program. Put it on the `PATH`, or give its location in `T3CODE_PIXELBRITE_LINK`.
+
 ### Reach one machine several ways
 
 Desktop and mobile prefer direct LAN or Tailscale routes when reachable. **Even with T3 Connect, an automatic LAN route can use unencrypted HTTP.** On untrusted networks, turn off desktop **Network access** or [bind the background service to loopback](./background-service.md#local-network-access).

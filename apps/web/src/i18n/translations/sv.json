@@ -13026,5 +13026,30 @@
   "b6a3887f9f88accc": ["Blandat · ansluten på ", ["count"], " av ", ["total"]],
   "48f84d1e9a268072": ["Blandat · inloggad på ", ["count"], " av ", ["total"]],
   "e093287cf174e3bb": "Ingen behörighet att ändra",
-  "2b2a670d42a82cb0": "Avstängd"
+  "2b2a670d42a82cb0": "Avstängd",
+  "27fc24a767172e59": ["Ta bort ", ["device"], "? Enheten loggas ut och är frånkopplad tills du lägger till den igen."],
+  "d810b9fb708c57f4": "Den här appen kan inte använda Pixel Brite Link.",
+  "5276696e66badd50": "Läser in Pixel Brite Link…",
+  "80386b16ea11a13a": "Det gick inte att läsa in Pixel Brite Link",
+  "0b20b7d09f0ba52a": "Det gick inte att ändra Pixel Brite Link",
+  "caedd9c44c612808": "Tillåt Pixel Brite Link",
+  "30c12d7bae8ba8ab": "Pixel Brite Link",
+  "4930c0e7135ae1f3": "Programmet pixelbrite-link finns inte på den här datorn.",
+  "2ede755d416f916b": "Anslutningen avbröts och startar om. Mer information finns i serverloggen.",
+  "d5ff3c859aca3865": "Reläer",
+  "8a2c0aa1d6a7ef23": "Skicka trafik via reläer",
+  "95ed61751e1ea922": ["Direkt ansluten · ", ["address"]],
+  "8189c88586161a74": ["Ansluten via ", ["relay"]],
+  "ffdbd0ad636513d1": "Datorn godtog inte koden. En kod fungerar en gång, under några minuter. Skapa en ny på datorn och kontrollera att den är online.",
+  "7fb3e4dbc66ece90": "telefon mobil dator fjärr direkt relä iroh pixel brite krypterad qr enheter nätverk",
+  "539868d05c0a1873": "Iroh-reläer, en adress per rad. De förmedlar kontakten mellan dina enheter i andra nätverk och den här datorn så att de kan ansluta direkt. Utan relä kan en enhet kanske bara ansluta i den här datorns nätverk. T3 Code börjar med de offentliga reläerna från Irohs utvecklare.",
+  "cf22879028811882": "Reläerna skickar vidare den krypterade trafiken när det inte finns någon direkt väg. De kan inte läsa den. Av: de förmedlar bara kontakten, och en enhet ansluter när det finns en direkt väg.",
+  "64f2d9434dd35182": ["Öppna Inställningar → Miljöer → Lägg till miljö på den andra enheten och skanna koden eller klistra in dess länk. Den fungerar en gång, till ", ["time"], "."],
+  "db8613574d5bfa4d": "Pixel Brite Link. Skanna med appen i telefonen",
+  "1b2fff08742ff43a": [
+    { "t": "a", "i": 1, "c": "Pixel Brite Link" },
+    " ",
+    "ansluter dina telefoner och datorer direkt till den här datorn, utan konto. Anslutningen är totalsträckskrypterad: bara de två anslutna enheterna kan läsa det de skickar till varandra, även när ett relä måste förmedla det. T3:s tunnel går via Cloudflare, som dekrypterar din trafik på vägen."
+  ],
+  "da544f4e9f22555d": "Lägg till enhet"
 }

@@ -5,18 +5,46 @@ import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 
 import { setBackgroundUse } from "../src/connection/backgroundUse.ts";
+import { privatePorts } from "../src/connection/privateAddress.ts";
 import * as ClientCapabilities from "../src/platform/capabilities.ts";
 import * as Story from "../testkit/story/Story.ts";
 
 const { Auth, Connection, Onboarding, Shell } = Story;
 
 describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
+  it.effect("keeps a local link usable through an internet outage", () => {
+    const mac = Story.Host.define("env-link", {
+      label: "Mac",
+      httpBaseUrl: "http://127.0.0.1:26317",
+    });
+    return Effect.acquireUseRelease(
+      Effect.sync(() => privatePorts.add(26317)),
+      () =>
+        Story.make({ name: "local-link-internet-outage", hosts: [mac] })(
+          Story.Client.registerBearer(mac),
+          Story.Client.awaitConnected(mac),
+          Story.Network.setStatus("offline"),
+          Story.advance("4 seconds"),
+          Connection.expectState(mac, { phase: "connected", generation: 1 }),
+          Story.Host.dropSockets(mac, { code: 1012 }),
+          Story.Client.awaitPhase(mac, "backoff"),
+          Story.advance("1 second"),
+          Story.Client.awaitConnected(mac, { minGeneration: 2 }),
+        ),
+      () => Effect.sync(() => privatePorts.delete(26317)),
+    );
+  });
+
   it.effect(
-    "ignores offline for primary, gates relay while offline, honors retryNow, and prioritizes disconnect over wakeups",
+    "connects primary and LAN hosts offline, gates relay, honors retryNow, and prioritizes disconnect over wakeups",
     () => {
       const primary = Story.Host.define("env-primary", {
         label: "Local Mac",
         httpBaseUrl: "http://127.0.0.1:3773",
+      });
+      const nearby = Story.Host.define("env-lan", {
+        label: "LAN Mac",
+        httpBaseUrl: "http://192.168.1.15:3773",
       });
       const remote = Story.Host.define("env-remote", {
         label: "Remote Box",
@@ -27,13 +55,15 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
         name: "startup-offline-gating-and-disconnect-priority",
         initialNetworkStatus: "offline",
         initialCloudAccount: { accountId: "account-1" },
-        hosts: [primary, remote],
+        hosts: [primary, nearby, remote],
       })(
         Story.Relay.linkHost(remote),
         Story.Client.setPlatformPrimary(primary),
+        Story.Client.registerBearer(nearby),
         Story.Client.registerRelay(remote),
 
         Story.Client.awaitConnected(primary, { minGeneration: 1 }),
+        Story.Client.awaitConnected(nearby),
         Story.Client.awaitPhase(remote, "offline"),
         Connection.expectTransport(remote, { relayConnectCalls: 0, socketCount: 0 }),
 

@@ -8541,5 +8541,9 @@
   "b1735c6043d3add0": ["Insira uma cor, como ", ["example"], "."],
   "3bc863e1b606f92e": "Colar JSON",
   "876f52b4fc6c7c64": "Toque para ditar",
-  "08e37e014d92d67a": "Toque no campo de mensagem para ditar ou mantenha-o pressionado para selecionar tudo. Para digitar, toque no botão do teclado."
+  "08e37e014d92d67a": "Toque no campo de mensagem para ditar ou mantenha-o pressionado para selecionar tudo. Para digitar, toque no botão do teclado.",
+  "d810b9fb708c57f4": "Este app não pode usar o Pixel Brite Link.",
+  "30c12d7bae8ba8ab": "Pixel Brite Link",
+  "c22e2623a5c3e76d": "Pixel Brite Link, com criptografia de ponta a ponta",
+  "ffdbd0ad636513d1": "A máquina não aceitou este código. Cada código funciona uma vez, por alguns minutos. Crie um novo na máquina e verifique se ela está online."
 }

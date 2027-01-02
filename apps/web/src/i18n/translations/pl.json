@@ -14153,5 +14153,30 @@
   "b6a3887f9f88accc": ["Różnie · połączono na ", ["count"], " z ", ["total"]],
   "48f84d1e9a268072": ["Różnie · zalogowano na ", ["count"], " z ", ["total"]],
   "e093287cf174e3bb": "Brak uprawnień do zmiany",
-  "2b2a670d42a82cb0": "Wyłączone"
+  "2b2a670d42a82cb0": "Wyłączone",
+  "27fc24a767172e59": ["Usunąć ", ["device"], "? Urządzenie zostanie wylogowane i rozłączone do czasu ponownego dodania."],
+  "d810b9fb708c57f4": "Ta aplikacja nie obsługuje Pixel Brite Link.",
+  "5276696e66badd50": "Wczytywanie Pixel Brite Link…",
+  "80386b16ea11a13a": "Nie udało się wczytać Pixel Brite Link",
+  "0b20b7d09f0ba52a": "Nie udało się zmienić Pixel Brite Link",
+  "caedd9c44c612808": "Zezwalaj na Pixel Brite Link",
+  "30c12d7bae8ba8ab": "Pixel Brite Link",
+  "4930c0e7135ae1f3": "Na tym komputerze nie ma programu pixelbrite-link.",
+  "2ede755d416f916b": "Połączenie zostało przerwane i uruchamia się ponownie. Szczegóły są w dzienniku serwera.",
+  "d5ff3c859aca3865": "Serwery pośredniczące",
+  "8a2c0aa1d6a7ef23": "Przesyłaj ruch przez serwery pośredniczące",
+  "95ed61751e1ea922": ["Połączono bezpośrednio · ", ["address"]],
+  "8189c88586161a74": ["Połączono przez ", ["relay"]],
+  "ffdbd0ad636513d1": "Komputer nie przyjął tego kodu. Kod działa raz, przez kilka minut. Utwórz na komputerze nowy i sprawdź, czy komputer jest online.",
+  "7fb3e4dbc66ece90": "telefon komputer zdalny bezpośredni przekaźnik iroh pixel brite szyfrowane qr urządzenia sieć",
+  "539868d05c0a1873": "Serwery pośredniczące Iroh, po jednym adresie w wierszu. Kontaktują urządzenia w innych sieciach z tym komputerem, aby mogły połączyć się bezpośrednio. Bez nich urządzenie może łączyć się tylko w sieci tego komputera. T3 Code na początku używa publicznych serwerów pośredniczących twórców Iroh.",
+  "cf22879028811882": "Serwery pośredniczące przenoszą zaszyfrowany ruch, gdy nie ma bezpośredniej ścieżki. Nie mogą go odczytać. Wyłączone: tylko kontaktują urządzenie z komputerem, a ono łączy się, gdy istnieje bezpośrednia ścieżka.",
+  "64f2d9434dd35182": ["Na drugim urządzeniu otwórz Ustawienia → Środowiska → Dodaj środowisko i zeskanuj ten kod albo wklej jego link. Działa raz, do ", ["time"], "."],
+  "db8613574d5bfa4d": "Pixel Brite Link. Zeskanuj w aplikacji na telefonie",
+  "1b2fff08742ff43a": [
+    { "t": "a", "i": 1, "c": "Pixel Brite Link" },
+    " ",
+    "łączy Twoje telefony i komputery bezpośrednio z tym komputerem, bez konta. Połączenie jest szyfrowane end-to-end: tylko dwa połączone urządzenia mogą odczytać to, co sobie przesyłają, nawet gdy musi to przekazać przekaźnik. Tunel T3 działa przez Cloudflare, który po drodze odszyfrowuje Twój ruch."
+  ],
+  "da544f4e9f22555d": "Dodaj urządzenie"
 }
