@@ -8786,7 +8786,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             const live = yield* Ref.get(queryContext);
             const nativeThreadId = context.nativeThreadId;
             if (
-              !(yield* backgroundCompactionEnabled) ||
               live?.nativeThreadId !== nativeThreadId ||
               live.query.autoCompactThreshold === undefined
             ) {
@@ -8816,6 +8815,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               );
             }
           }
+          const sessionThreshold = optionalClaudeUsageTokenCount(
+            autoCompactThresholds.get(context.nativeThreadId),
+          );
           yield* emitProviderEvent({
             type: "provider_turn.updated",
             driver: CLAUDE_PROVIDER,
@@ -8823,7 +8825,10 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             // A worktree handoff settles this snapshot, so it carries the message cursor.
             providerTurn: {
               ...providerTurnPayload({ context, status: "running", completedAt: null }),
-              tokenUsage,
+              tokenUsage: {
+                ...(sessionThreshold ? { autoCompactThreshold: sessionThreshold } : {}),
+                ...tokenUsage,
+              },
             },
           });
         });

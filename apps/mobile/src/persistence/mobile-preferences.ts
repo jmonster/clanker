@@ -171,6 +171,8 @@ export interface Preferences {
   readonly diffFilesCollapsed?: boolean;
   readonly diffColorScheme?: DiffColorScheme;
   readonly usageLimitsShowUsed?: boolean;
+  /** Unset means off: the Usage tab's icon shows the chat's context and the limits. */
+  readonly usageRingsEnabled?: boolean;
   readonly mathRenderingEnabled?: boolean;
   /** Unset means on: crash reports are sent unless the user turns them off. */
   readonly crashReportsEnabled?: boolean;
@@ -309,6 +311,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     diffFilesCollapsed?: boolean;
     diffColorScheme?: DiffColorScheme;
     usageLimitsShowUsed?: boolean;
+    usageRingsEnabled?: boolean;
     mathRenderingEnabled?: boolean;
     crashReportsEnabled?: boolean;
     connectionTracesEnabled?: boolean;
@@ -439,6 +442,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.diffColorScheme = parsed.diffColorScheme;
   if (typeof parsed.usageLimitsShowUsed === "boolean")
     preferences.usageLimitsShowUsed = parsed.usageLimitsShowUsed;
+  if (typeof parsed.usageRingsEnabled === "boolean")
+    preferences.usageRingsEnabled = parsed.usageRingsEnabled;
   if (typeof parsed.mathRenderingEnabled === "boolean")
     preferences.mathRenderingEnabled = parsed.mathRenderingEnabled;
   if (typeof parsed.crashReportsEnabled === "boolean") {

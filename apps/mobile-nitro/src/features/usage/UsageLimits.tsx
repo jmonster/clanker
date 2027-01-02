@@ -28,6 +28,7 @@ import type { StackNavigationProp } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
 
 import { type MessageResolver, useMessages } from "../../i18n/messages.ts";
+import { useAppForeground } from "../../lib/screenState.ts";
 import type { UsageRoutes } from "../../routes.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { preferencesAtom } from "../../state/preferences.ts";
@@ -82,6 +83,7 @@ export function useRefreshLimits(
   active: boolean,
 ) {
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
+  const foreground = useAppForeground();
   const now = useNowMinuteMs();
   const [refreshing, setRefreshing] = useState(false);
   const refreshingRef = useRef(false);
@@ -90,7 +92,11 @@ export function useRefreshLimits(
     .filter(([, presentation]) => presentation.connection.phase === "connected")
     .map(([environmentId]) => environmentId);
   const connectedKey = environmentIdsKey(connectedIds);
-  useAtomMount(active && connectedKey !== "" ? limitsAutoRefreshSetAtom(connectedKey) : IDLE_ATOM);
+  useAtomMount(
+    active && foreground && connectedKey !== ""
+      ? limitsAutoRefreshSetAtom(connectedKey)
+      : IDLE_ATOM,
+  );
   const failedIds = new Set(
     useAtomValue(limitsRefreshFailuresAtom(environmentIdsKey(selected.map(([id]) => id)))),
   );

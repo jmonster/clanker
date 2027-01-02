@@ -1,6 +1,6 @@
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
+import { pollUsageLimits, refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
@@ -36,11 +36,14 @@ export async function refreshEnvironmentLimits(
   registry.set(limitsRefreshFailedAtom(environmentId), result._tag === "Failure");
 }
 
-// Mounting starts an automatic refresh, which refreshUsageLimits throttles to
-// one every few minutes per environment.
 const limitsAutoRefreshAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get) => {
-    void refreshEnvironmentLimits(get.registry, environmentId, { automatic: true });
+    const { registry } = get;
+    get.addFinalizer(
+      pollUsageLimits(() => {
+        void refreshEnvironmentLimits(registry, environmentId, { automatic: true });
+      }),
+    );
   }).pipe(Atom.withLabel(`mobile:limits-auto-refresh:${environmentId}`)),
 );
 

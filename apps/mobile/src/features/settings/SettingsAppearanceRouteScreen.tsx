@@ -1,5 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { saveMobilePreferences, usageLimitsShowUsedAtom } from "../../state/preferences";
+import {
+  saveMobilePreferences,
+  usageLimitsShowUsedAtom,
+  usageRingsEnabledAtom,
+} from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { useGT } from "gt-react-native";
@@ -21,6 +25,7 @@ export function SettingsAppearanceRouteScreen() {
   const gt = useGT();
   const insets = useSafeAreaInsets();
   const showUsed = useAtomValue(usageLimitsShowUsedAtom);
+  const ringsEnabled = useAtomValue(usageRingsEnabledAtom);
   const savePreferences = useAtomCommand(saveMobilePreferences);
 
   return (
@@ -48,6 +53,15 @@ export function SettingsAppearanceRouteScreen() {
             value={showUsed === true}
             onValueChange={(value) => void savePreferences({ usageLimitsShowUsed: value })}
           />
+          {Platform.OS === "ios" ? (
+            <SettingsSwitchRow
+              label={gt`Usage rings in chats`}
+              subtitle={gt`Show the chat's context and your limits as rings beside the chat instead of on the Usage tab.`}
+              disabled={ringsEnabled === null}
+              value={ringsEnabled === true}
+              onValueChange={(value) => void savePreferences({ usageRingsEnabled: value })}
+            />
+          ) : null}
           <SettingsRow icon="text.alignleft" label={gt`Thread rows`} target="SettingsThreadRows" />
         </SettingsSection>
       </ScrollView>

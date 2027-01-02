@@ -3,6 +3,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useState } from "react";
 import { View } from "react-native";
 import { atomCommandFailureMessage } from "@t3tools/client-runtime/state/runtime";
+import { useKeyboardState } from "react-native-keyboard-controller";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   threadTitleSnoozes,
@@ -12,6 +13,7 @@ import {
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { USAGE_RINGS_WIDTH } from "@t3tools/client-runtime/state/usage-display";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { serverEnvironment } from "../../state/server";
@@ -29,10 +31,13 @@ import { useAtomCommand } from "../../state/use-atom-command";
 
 import { AppBar } from "../../components/ui/AppBar";
 import type { AppBarAction, AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
+import { Toolbar } from "../../components/ui/Toolbar";
+import { useNativeLayoutMetrics } from "../../native/native-layout-metrics";
 import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
 } from "../layout/AdaptiveWorkspaceLayout";
+import { ChatUsage, useChatUsage, useChatUsagePlace, type ChatUsageTarget } from "./ChatUsage";
 import type { ThreadInspectorMode } from "./thread-inspector-navigation";
 import { useWorkspaceBackNavigation } from "../layout/workspace/useAndroidWorkspaceNavigation";
 import {
@@ -42,11 +47,15 @@ import {
 } from "./ThreadGitControls";
 import { useThreadServersMenu } from "./useThreadServersMenu";
 
+// Folded and turned sideways, the Duo draws the rail's buttons at 44pt instead of 48.
+const SHORT_RAIL_HEIGHT = 500;
+
 export function ThreadHeader(props: {
   readonly thread?: EnvironmentThreadShell;
   readonly title: string;
   readonly subtitle: string;
   readonly subtitleAccent?: boolean;
+  readonly usage: ChatUsageTarget;
   readonly gitControls: ThreadGitControlsProps;
   readonly activityMenu?: AppBarMenu | null;
   readonly onReturnToThread?: () => void;
@@ -184,6 +193,14 @@ export function ThreadHeader(props: {
       ? { ...terminalMenu, items: [...terminalMenu.items, serversMenu] }
       : terminalMenu,
   ].filter((menu): menu is AppBarMenu => menu != null);
+  const hasUsage = useChatUsage(props.usage) !== null;
+  const usageInBar = useChatUsagePlace() === "bar";
+  const metrics = useNativeLayoutMetrics();
+  const onRail = metrics !== null && metrics.verticalBarEdge !== "none";
+  const onShortRail = onRail && metrics.height < SHORT_RAIL_HEIGHT;
+  const keyboardVisible = useKeyboardState((state) => state.isVisible);
+  // Folded, the rail holds three buttons, and the keyboard brings one of its own.
+  const railIsFull = onRail && metrics.horizontalSizeClass === "compact" && keyboardVisible;
 
   const bar = (
     <AppBar
@@ -203,6 +220,18 @@ export function ThreadHeader(props: {
       }
       actions={actions}
       menus={menus}
+      gauge={
+        hasUsage && usageInBar && !railIsFull ? (
+          // On the rail they stand bare, as the system's battery ring above them does.
+          <Toolbar.Custom hidesSharedBackground={onRail}>
+            <ChatUsage
+              {...props.usage}
+              size={onShortRail ? 37 : onRail ? USAGE_RINGS_WIDTH : 36}
+              className={onShortRail ? "size-11" : onRail ? "size-12" : "size-[38px]"}
+            />
+          </Toolbar.Custom>
+        ) : undefined
+      }
       hideBottomBorder
     />
   );

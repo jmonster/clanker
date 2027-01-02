@@ -115,6 +115,8 @@ function convertItems(items: NativeStackHeaderItem[], prefix: string): HeaderIte
           type: "item",
           id,
           render: () => item.element,
+          // UIKit leaves a custom view off the vertical bar unless it asks. These are button-sized.
+          axisBehavior: "verticalPreferred",
           hidesSharedBackground: item.hidesSharedBackground,
         };
       case "menu":

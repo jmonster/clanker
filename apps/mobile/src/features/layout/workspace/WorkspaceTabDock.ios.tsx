@@ -15,6 +15,7 @@ import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
 import { useFloatingWorkspaceTabs, useSidebarWorkspaceTabs } from "./useSystemWorkspaceTabBar";
 import { useWorkspaceCompose } from "./useWorkspaceCompose";
 import { useAdaptiveWorkspaceLayout } from "../adaptive-workspace-context";
+import { useUsageTabIcon } from "../../usage/usageTabIcon.ios";
 
 const NativeSidebarTabBar = requireNativeView<
   ViewProps & {
@@ -26,6 +27,8 @@ const NativeSidebarTabBar = requireNativeView<
     showsCompose: boolean;
     composeLabel: string;
     compact?: boolean;
+    usageIcon?: string;
+    selectedUsageIcon?: string;
     onSelectionChange: (event: NativeSyntheticEvent<{ tab: string }>) => void;
     onCompose: () => void;
   }
@@ -51,6 +54,7 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
   );
   const { colors, colorScheme } = useControlTheme();
   const compose = useWorkspaceCompose();
+  const usageIcon = useUsageTabIcon();
   // Floating tabs carry compose beside them, and keep its room when it's gone so the tabs hold still.
   const compact = useFloatingWorkspaceTabs();
   // A split view keeps compose in its sidebar, beside the tabs, and never in the detail column.
@@ -91,6 +95,8 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
         showsCompose={onCompose !== undefined}
         composeLabel={compose?.label ?? ""}
         compact={compact}
+        usageIcon={usageIcon?.icon}
+        selectedUsageIcon={usageIcon?.selectedIcon}
         onCompose={() => onCompose?.()}
         onSelectionChange={({ nativeEvent }) => {
           const tab = tabs.find((candidate) => candidate === nativeEvent.tab);

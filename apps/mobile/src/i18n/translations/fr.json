@@ -8601,5 +8601,11 @@
   "d810b9fb708c57f4": "Cette app ne peut pas utiliser Pixel Brite Link.",
   "30c12d7bae8ba8ab": "Pixel Brite Link",
   "c22e2623a5c3e76d": "Pixel Brite Link, chiffré de bout en bout",
-  "ffdbd0ad636513d1": "La machine n’a pas accepté ce code. Un code fonctionne une seule fois, pendant quelques minutes. Créez-en un nouveau sur la machine et vérifiez qu’elle est en ligne."
+  "ffdbd0ad636513d1": "La machine n’a pas accepté ce code. Un code fonctionne une seule fois, pendant quelques minutes. Créez-en un nouveau sur la machine et vérifiez qu’elle est en ligne.",
+  "e284d76bb8a2f715": [["used"], " tokens sur ", ["max"]],
+  "95a5284d23d78bc5": "Anneaux d’utilisation dans les chats",
+  "00e8746cfe4a11b9": "Affiche le contexte du chat et vos limites sous forme d’anneaux à côté du chat plutôt que sur l’onglet Utilisation.",
+  "fd5d01373de449d1": "anneaux d’utilisation",
+  "4ba59d313d036d4a": "fenêtre de contexte",
+  "000eb0d8ff801e9b": "Contexte"
 }

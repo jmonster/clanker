@@ -37,9 +37,17 @@ import { useDeviceType } from "../../../native/native-layout-metrics";
 import { WorkspaceTabDock } from "./WorkspaceTabDock";
 import { useAdaptiveWorkspaceLayout, useWorkspacePaneState } from "../AdaptiveWorkspaceLayout";
 import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
+import { useUsageTabIcon } from "../../usage/usageTabIcon.ios";
 
 const PULL_REQUEST_ICON = require("../../../../assets/icons/pull-request.png");
 const ISSUE_ICON = require("../../../../assets/icons/issue.png");
+
+const usageTabImage = (uri: string) =>
+  ({
+    type: "imageSource",
+    imageSource: { uri, width: 28, height: 28, scale: 3 },
+    renderingMode: "original",
+  }) as const;
 
 /** Retain each native controller tree; removing its root can leave RNS's stack empty. */
 function RetainedWorkspaceTab(props: {
@@ -168,6 +176,7 @@ export function WorkspaceNativeTabs(props: {
   const selectTab = useSelectWorkspaceTab();
   const [provenance, setProvenance] = useState(0);
   const systemTabBar = useSystemWorkspaceTabBar();
+  const usageIcon = useUsageTabIcon();
   const deviceType = useDeviceType();
   const compactTabs = useCompactWorkspaceTabs();
   const { layout } = useAdaptiveWorkspaceLayout();
@@ -253,23 +262,27 @@ export function WorkspaceNativeTabs(props: {
                   contentReady: mountedSlots.has(slot),
                   icon: settings
                     ? { type: "sfSymbol", name: "gearshape" }
-                    : tab === "pullRequests"
-                      ? {
-                          type: "imageSource",
-                          imageSource: PULL_REQUEST_ICON,
-                          renderingMode: "template",
-                        }
-                      : tab === "issues"
+                    : tab === "usage" && usageIcon
+                      ? usageTabImage(usageIcon.icon)
+                      : tab === "pullRequests"
                         ? {
                             type: "imageSource",
-                            imageSource: ISSUE_ICON,
+                            imageSource: PULL_REQUEST_ICON,
                             renderingMode: "template",
                           }
-                        : { type: "sfSymbol", name: NAVIGATION_TAB_ICONS[tab] },
+                        : tab === "issues"
+                          ? {
+                              type: "imageSource",
+                              imageSource: ISSUE_ICON,
+                              renderingMode: "template",
+                            }
+                          : { type: "sfSymbol", name: NAVIGATION_TAB_ICONS[tab] },
                   selectedIcon:
                     !settings && tab === "threads"
                       ? { type: "sfSymbol", name: "text.bubble.fill" }
-                      : undefined,
+                      : !settings && tab === "usage" && usageIcon
+                        ? usageTabImage(usageIcon.selectedIcon)
+                        : undefined,
                   overrideScrollViewContentInsetAdjustmentBehavior: false,
                 }}
               >

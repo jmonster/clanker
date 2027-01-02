@@ -50,7 +50,13 @@ public final class T3NativeControlsModule: Module {
       Prop("showsCompose") { (view: T3SidebarTabBarView, value: Bool) in view.showsCompose = value }
       Prop("composeLabel") { (view: T3SidebarTabBarView, value: String) in view.composeLabel = value }
       Prop("compact") { (view: T3SidebarTabBarView, value: Bool) in view.compact = value }
+      Prop("usageIcon") { (view: T3SidebarTabBarView, value: String?) in view.usageIcon = value }
+      Prop("selectedUsageIcon") { (view: T3SidebarTabBarView, value: String?) in view.selectedUsageIcon = value }
       Prop("appearance") { (view: T3SidebarTabBarView, value: String) in view.appearance = value }
+    }
+
+    Function("usageTabIcon") { (limits: [T3UsageGauge], context: T3UsageGauge) -> String in
+      T3UsageTabIcon.uri(limits: limits, context: context)
     }
 
     View(T3LayoutMetricsView.self) {

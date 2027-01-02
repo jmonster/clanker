@@ -16,6 +16,9 @@ export const PROVIDER_ORDER: readonly UsageProviderKind[] = [
   "muse",
 ];
 
+/** A limit or a context that is nearly used up. */
+export const LOW_COLOR = "#fb2c36";
+
 export function usageProviderKind(driver: string): UsageProviderKind | null {
   if (driver === "claudeAgent") return "claude";
   return PROVIDER_ORDER.find((kind) => kind === driver) ?? null;

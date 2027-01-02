@@ -8545,5 +8545,11 @@
   "d810b9fb708c57f4": "Este app não pode usar o Pixel Brite Link.",
   "30c12d7bae8ba8ab": "Pixel Brite Link",
   "c22e2623a5c3e76d": "Pixel Brite Link, com criptografia de ponta a ponta",
-  "ffdbd0ad636513d1": "A máquina não aceitou este código. Cada código funciona uma vez, por alguns minutos. Crie um novo na máquina e verifique se ela está online."
+  "ffdbd0ad636513d1": "A máquina não aceitou este código. Cada código funciona uma vez, por alguns minutos. Crie um novo na máquina e verifique se ela está online.",
+  "e284d76bb8a2f715": [["used"], " de ", ["max"], " tokens"],
+  "95a5284d23d78bc5": "Anéis de uso nos chats",
+  "00e8746cfe4a11b9": "Mostra o contexto do chat e seus limites como anéis ao lado do chat em vez de na aba Uso.",
+  "fd5d01373de449d1": "anéis de uso",
+  "4ba59d313d036d4a": "janela de contexto",
+  "000eb0d8ff801e9b": "Contexto"
 }

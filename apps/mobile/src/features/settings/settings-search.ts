@@ -53,6 +53,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`show usage consumed`,
     msg({ context: "settings search keyword" })`usage limits`,
     msg({ context: "settings search keyword" })`usage bars`,
+    msg({ context: "settings search keyword" })`usage rings`,
+    msg({ context: "settings search keyword" })`context window`,
     msg({ context: "settings search keyword" })`bar direction`,
     msg({ context: "settings search keyword" })`used`,
     msg({ context: "settings search keyword" })`remaining`,

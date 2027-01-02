@@ -1,5 +1,7 @@
 import type { NavigationState } from "@react-navigation/native";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as Atom from "effect/reactivity/Atom";
 import * as Linking from "expo-linking";
 import { AppState, Dimensions, Platform } from "react-native";
 
@@ -92,6 +94,12 @@ export function currentWorkspaceSelections() {
   return selections;
 }
 
+/** The chat on screen, or under what is. Null while there is none, and "new" before it is sent. */
+export const chatOnScreenAtom = Atom.make<ScopedThreadRef | "new" | null>(null).pipe(
+  Atom.keepAlive,
+  Atom.withEquality((left, right) => JSON.stringify(left) === JSON.stringify(right)),
+);
+
 /**
  * The navigation container's `onReady` and `onStateChange`: remembers the page each tab is
  * showing. The initial state, such as a cold start's reopened chat, reaches only `onReady`.
@@ -100,6 +108,18 @@ export function recordWorkspaceSelections(state: NavigationState | undefined) {
   if (!REMEMBERS || !state) return;
   const routes = state.routes.slice(0, state.index + 1);
   selections = workspaceSelectionsIn(routes, selections);
+  const { threads, threadsDraft } = selections;
+  appAtomRegistry.set(
+    chatOnScreenAtom,
+    !routes.some((route) => route.name === "Thread")
+      ? null
+      : threadsDraft || !threads
+        ? "new"
+        : {
+            environmentId: threads.environmentId as EnvironmentId,
+            threadId: threads.threadId as ThreadId,
+          },
+  );
   // Opening another chat, or anything from the reopened one, makes what is on screen the user's.
   if (
     reopened &&

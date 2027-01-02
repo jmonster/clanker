@@ -134,6 +134,8 @@ export interface AppBarProps {
   };
   readonly hideBottomBorder?: boolean;
   readonly trailing?: ReactNode;
+  /** iOS: a `Toolbar` item at the bar's far end, below the menus on the Duo's rail. */
+  readonly gauge?: ReactNode;
   readonly matchSearchSurface?: boolean;
   readonly optionsVersion?: unknown;
 }

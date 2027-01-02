@@ -116,6 +116,7 @@ import {
   invalidatePendingSubmit,
   useComposerSendHeld,
 } from "./chat/preparingComposerImages";
+import { ChatUsage } from "./chat/ChatUsage";
 import { useUsageLimitsPanel } from "./chat/useUsageLimitsPanel";
 import { useWorktreeSetup } from "./chat/useWorktreeSetup";
 import {
@@ -4635,6 +4636,22 @@ export default function ChatView(props: ChatViewProps) {
                                   isDraftHeroState || composerBannerItems.length === 0
                                     ? EMPTY_COMPOSER_BANNER_ITEMS
                                     : composerBannerItems
+                                }
+                                usage={
+                                  <ChatUsage
+                                    usedTokens={activeContextWindow?.usedTokens ?? null}
+                                    maxTokens={activeContextWindow?.maxTokens ?? null}
+                                    usedPercentage={activeContextWindow?.usedPercentage ?? null}
+                                    autoCompactThreshold={
+                                      activeContextWindow?.autoCompactThreshold ?? null
+                                    }
+                                    providerInstanceId={activeProviderInstanceId}
+                                    model={activeUsageModel}
+                                    providers={providerStatuses}
+                                    sources={
+                                      serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES
+                                    }
+                                  />
                                 }
                                 resumeCompactionTokens={resumeCompactionTokens}
                                 keepFullHistory={keepFullHistory}

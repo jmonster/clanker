@@ -8347,5 +8347,11 @@
   "d810b9fb708c57f4": "Den här appen kan inte använda Pixel Brite Link.",
   "30c12d7bae8ba8ab": "Pixel Brite Link",
   "c22e2623a5c3e76d": "Pixel Brite Link, totalsträckskrypterad",
-  "ffdbd0ad636513d1": "Datorn godtog inte koden. En kod fungerar en gång, under några minuter. Skapa en ny på datorn och kontrollera att den är online."
+  "ffdbd0ad636513d1": "Datorn godtog inte koden. En kod fungerar en gång, under några minuter. Skapa en ny på datorn och kontrollera att den är online.",
+  "e284d76bb8a2f715": [["used"], " av ", ["max"], " token"],
+  "95a5284d23d78bc5": "Användningsringar i chattar",
+  "00e8746cfe4a11b9": "Visa chattens kontext och dina gränser som ringar bredvid chatten i stället för på fliken Användning.",
+  "fd5d01373de449d1": "användningsringar",
+  "4ba59d313d036d4a": "kontextfönster",
+  "000eb0d8ff801e9b": "Kontext"
 }

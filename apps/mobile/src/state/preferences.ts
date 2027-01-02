@@ -132,6 +132,12 @@ export const usageLimitsShowUsedAtom = Atom.make((get): boolean | null => {
   return preferences.value.usageLimitsShowUsed === true;
 });
 
+/** Usage as rings in the chat, not on the Usage tab. Null until the preferences have loaded. */
+export const usageRingsEnabledAtom = Atom.make((get): boolean | null => {
+  const preferences = get(mobilePreferencesAtom);
+  return AsyncResult.isSuccess(preferences) ? preferences.value.usageRingsEnabled === true : null;
+});
+
 export function resizeImageAttachmentsFromPreferences(
   preferences: MobilePreferences.Preferences | undefined,
 ): boolean {

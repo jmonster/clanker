@@ -8095,5 +8095,11 @@
   "d810b9fb708c57f4": "This app can't use Pixel Brite Link.",
   "30c12d7bae8ba8ab": "Pixel Brite Link",
   "c22e2623a5c3e76d": "Pixel Brite Link, end-to-end encrypted",
-  "ffdbd0ad636513d1": "The machine didn't accept this code. A code works once, for a few minutes. Make a new one on the machine and check that it's online."
+  "ffdbd0ad636513d1": "The machine didn't accept this code. A code works once, for a few minutes. Make a new one on the machine and check that it's online.",
+  "e284d76bb8a2f715": [["used"], " of ", ["max"], " tokens"],
+  "95a5284d23d78bc5": "Usage rings in chats",
+  "00e8746cfe4a11b9": "Show the chat's context and your limits as rings beside the chat instead of on the Usage tab.",
+  "fd5d01373de449d1": "usage rings",
+  "4ba59d313d036d4a": "context window",
+  "000eb0d8ff801e9b": "Context"
 }

@@ -231,6 +231,7 @@ import { ComposerErrorNotice } from "./ComposerErrorNotice";
 import { ManagedRuntimeModeNotice } from "./ManagedRuntimeModeNotice";
 import { FreshSessionNotice } from "./FreshSessionNotice";
 import { ComposerFeedback } from "./ComposerFeedback";
+import { ChatUsage, useChatUsagePlace } from "./ChatUsage";
 import { ComposerUsageLimits } from "./ComposerUsageLimits";
 import { PendingUserInputCard } from "./PendingUserInputCard";
 import { ProviderSubagentBar } from "./ProviderSubagentBar";
@@ -581,7 +582,9 @@ function ThreadTimelineFeed(
 
 // Anchors, the submitted message, follow state and pending scrolls belong to
 // one thread, so the body remounts when the thread changes.
-export function ThreadDetailScreen(props: ThreadDetailScreenProps) {
+export function ThreadDetailScreen(
+  props: ThreadDetailScreenProps & { readonly hasHeader: boolean },
+) {
   const [statusRequests, setStatusRequests] = useState<
     Record<string, BackgroundWorkStopRequest | undefined>
   >({});
@@ -597,6 +600,7 @@ export function ThreadDetailScreen(props: ThreadDetailScreenProps) {
 
 function ThreadDetailBody(
   props: ThreadDetailScreenProps & {
+    readonly hasHeader: boolean;
     statusRequests: Record<string, BackgroundWorkStopRequest | undefined>;
     setStatusRequests: React.Dispatch<
       React.SetStateAction<Record<string, BackgroundWorkStopRequest | undefined>>
@@ -608,6 +612,8 @@ function ThreadDetailBody(
   const formattingLocale = useFormattingLocale();
   const usesNativeWorkspaceColumns = useNativeWorkspaceColumnsSupported();
   const deviceType = useDeviceType();
+  const usagePlace = useChatUsagePlace();
+  const usageInComposer = usagePlace === "composer" || (usagePlace === "bar" && !props.hasHeader);
   const workspace = useWorkspaceTabs();
   const sidebarSearchActive =
     deviceType === "duo-unfolded" &&
@@ -2366,6 +2372,18 @@ function ThreadDetailBody(
                         }
                         contentMaxWidth={contentMaxWidth}
                         draftControls={props.draftMode?.controls(draftViewportHeight)}
+                        usage={
+                          usageInComposer ? (
+                            <ChatUsage
+                              environmentId={props.environmentId}
+                              threadRef={props.selectedThreadDetailRef}
+                              instanceId={props.selectedThread.modelSelection.instanceId}
+                              model={props.selectedThread.modelSelection.model}
+                              size={34}
+                              className="h-[44px] w-[42px]"
+                            />
+                          ) : null
+                        }
                         commandMenuStyle={commandMenuStyle}
                         connectionState={props.connectionStateLabel}
                         environmentLabel={props.environmentLabel}

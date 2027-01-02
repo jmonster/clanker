@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import { formatContextWindowCompactionMessage } from "../components/chat/compaction.logic";
 import * as DateTime from "effect/DateTime";
 import { makeThreadProjectionFixture } from "../test-fixtures";
-import { formatContextWindowTokens } from "./contextWindow";
+import { formatContextWindowTokens } from "@t3tools/client-runtime/state/usage-display";
 import {
   deriveLatestContextWindowSnapshot,
   latestProviderTurnTokenUsage,

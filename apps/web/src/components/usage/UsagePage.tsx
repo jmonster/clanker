@@ -16,7 +16,11 @@ import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
-import { environmentIdsKey, refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
+import {
+  environmentIdsKey,
+  pollUsageLimits,
+  refreshUsageLimits,
+} from "@t3tools/client-runtime/state/usage";
 import {
   updatingProvidersLabel,
   usageEnvironmentProgress,
@@ -31,6 +35,7 @@ import {
   type MergedUsage,
 } from "@t3tools/shared/usageMerge";
 
+import { isWindowInView, subscribeWindowInView } from "../../lib/documentActivity";
 import { cn } from "../../lib/utils";
 import {
   handleHighlightedPinKeyDown,
@@ -296,7 +301,7 @@ export function UsagePage() {
       ),
     ).then((result) => {
       setLimitsNow(Date.now());
-      if (!AsyncResult.isSuccess(result)) throw Cause.squash(result.cause);
+      if (!automatic && !AsyncResult.isSuccess(result)) throw Cause.squash(result.cause);
     });
   const onUsageKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (
@@ -373,9 +378,24 @@ export function UsagePage() {
   const autoRefreshLimits = useEffectEvent(() => {
     void refreshLimits(true);
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes provider limits from the server when the connected environment set changes
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls provider limits while the view is visible
   useEffect(() => {
-    if (showingLimits && connectedLimitsEnvironments) autoRefreshLimits();
+    if (!showingLimits || !connectedLimitsEnvironments) return;
+    let stopPolling: (() => void) | undefined;
+    const sync = () => {
+      if (isWindowInView(globalThis.window)) {
+        stopPolling ??= pollUsageLimits(autoRefreshLimits);
+      } else {
+        stopPolling?.();
+        stopPolling = undefined;
+      }
+    };
+    const unsubscribe = subscribeWindowInView(sync, globalThis.window);
+    sync();
+    return () => {
+      unsubscribe();
+      stopPolling?.();
+    };
   }, [showingLimits, connectedLimitsEnvironments]);
 
   const days = enumerateDays(shownWindow.sinceDay, shownWindow.untilDay);

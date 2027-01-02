@@ -81,6 +81,16 @@ export function environmentIdsKey(environmentIds: Iterable<EnvironmentId>): stri
   return sorted.length === 0 ? "" : JSON.stringify(sorted);
 }
 
+const LIMITS_REFRESH_INTERVAL_MS = 60_000;
+const LIMITS_REFRESH_COOLDOWN_MS = 30_000;
+
+export function pollUsageLimits(refresh: () => void): () => void {
+  refresh();
+  // oxlint-disable-next-line effecttsgo/global-timers -- the active view owns the polling timer
+  const timer = globalThis.setInterval(refresh, LIMITS_REFRESH_INTERVAL_MS);
+  return () => globalThis.clearInterval(timer);
+}
+
 const limitsRefreshAfter = new Map<EnvironmentId, number>();
 const limitsRefreshes = new Map<
   EnvironmentId,
@@ -110,7 +120,7 @@ export async function refreshUsageLimits<A>(
   } finally {
     if (limitsRefreshes.get(environmentId) === entry) limitsRefreshes.delete(environmentId);
     // oxlint-disable-next-line effecttsgo/global-date -- plain async function that stamps the next allowed automatic refresh
-    limitsRefreshAfter.set(environmentId, Date.now() + 5 * 60_000);
+    limitsRefreshAfter.set(environmentId, Date.now() + LIMITS_REFRESH_COOLDOWN_MS);
   }
 }
 

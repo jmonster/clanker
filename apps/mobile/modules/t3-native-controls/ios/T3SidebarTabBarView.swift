@@ -73,6 +73,18 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
       tabBar.setNeedsLayout()
     }
   }
+  // Without these the tab has its symbol.
+  var usageIcon: String? {
+    didSet {
+      if usageIcon != oldValue { itemsByTab["usage"]?.image = usageIcon.flatMap(T3UsageTabIcon.image) ?? usageSymbol }
+    }
+  }
+  var selectedUsageIcon: String? {
+    didSet {
+      if selectedUsageIcon != oldValue { itemsByTab["usage"]?.selectedImage = selectedUsageIcon.flatMap(T3UsageTabIcon.image) ?? usageSymbol }
+    }
+  }
+  private lazy var usageSymbol = tabIcon(UIImage(systemName: "chart.bar.xaxis"))
   var composeLabel = "" {
     didSet { composeButton.accessibilityLabel = composeLabel }
   }

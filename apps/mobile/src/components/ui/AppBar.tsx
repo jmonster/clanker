@@ -190,7 +190,7 @@ export function AppBar(props: AppBarProps) {
           props.title,
           props.subtitle ?? "",
           props.titleMenu.paneWidth,
-          actions.length + visibleMenus.length,
+          actions.length + visibleMenus.length + (props.gauge ? 1 : 0),
         )
       : props;
   return (
@@ -300,10 +300,12 @@ export function AppBar(props: AppBarProps) {
       ) : null}
       {actions.length ||
       visibleMenus.length ||
+      props.gauge ||
       props.trailing ||
       props.confirm ||
       closeInspector ? (
         <Toolbar placement="right">
+          {props.gauge}
           {actions.map(({ loading, ...action }) =>
             loading ? (
               <Toolbar.Custom key={action.accessibilityLabel}>

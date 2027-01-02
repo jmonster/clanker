@@ -1,7 +1,8 @@
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type {
   ServerProviderUsageLimits,
+  ServerProviderUsageWindow,
   UsageLimitSourceSnapshots,
 } from "@t3tools/contracts/providerUsageLimits";
 import type { ServerProvider } from "@t3tools/contracts/server";
@@ -10,12 +11,24 @@ import {
   collectLimitPools,
   collectProviderUsageLimits,
   displayLimitWindows,
+  planUsageWindows,
+  remainingPercent,
+  windowLimitsModel,
   hubRoutes,
   instanceHubs,
   sortUsageWindows,
   type LimitPoolWindow,
+  type LimitPresentations,
 } from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+
+import {
+  deriveLatestContextWindowSnapshot,
+  keptProviderTurns,
+  latestProviderTurnTokenUsage,
+} from "./contextWindow.ts";
+import type { EnvironmentThreadShell, ThreadStructure } from "./models.ts";
+import { compactQuotas } from "./usageDisplay.ts";
 
 export type ThreadDetailsLimits =
   | { readonly kind: "instance"; readonly limits: ServerProviderUsageLimits }
@@ -124,4 +137,94 @@ export function poolSources(window: Pick<LimitPoolWindow, "members">) {
   );
   const signedIn = window.members.some(({ account }) => account.environments.length > 0);
   return { hubs: [...new Set(hubs)], signedIn };
+}
+
+/** Null until the provider has reported how much of the context this chat takes. */
+export function chatContext(
+  projection: ThreadStructure | null | undefined,
+  items: Parameters<typeof deriveLatestContextWindowSnapshot>[0],
+) {
+  if (!projection) return null;
+  const active = projection.providerThreads.find(
+    (thread) => thread.id === projection.thread.activeProviderThreadId,
+  );
+  const live = latestProviderTurnTokenUsage(keptProviderTurns(projection), projection, active);
+  return deriveLatestContextWindowSnapshot(items, live, active);
+}
+
+export function chatQuotas(
+  providerInstanceId: ProviderInstanceId | null,
+  model: string | null,
+  providers: readonly ServerProvider[],
+  sources: UsageLimitSourceSnapshots,
+  now: number,
+) {
+  const resolved = resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now);
+  const driver = providers.find((provider) => provider.instanceId === providerInstanceId)?.driver;
+  const own =
+    resolved?.kind === "instance" && !limitsNotice(resolved.limits)
+      ? planUsageWindows(driver, resolved.limits.windows)
+      : [];
+  const windows: readonly ServerProviderUsageWindow[] = [
+    ...own,
+    ...resolveThreadHttpQuotas(providerInstanceId, sources).map(({ window }) => window),
+  ];
+  const providerId = model?.split("/")[0];
+  const readings = windows
+    .filter(
+      (window) =>
+        windowLimitsModel(window, model) &&
+        (!window.modelIds || (model !== null && window.modelIds.includes(model))) &&
+        (!window.providerIds ||
+          (providerId !== undefined && window.providerIds.includes(providerId))),
+    )
+    .map((window) => ({ ...window, left: remainingPercent(window) }));
+  const pooled = resolved?.kind === "pool" ? resolved.windows : [];
+  return compactQuotas(
+    [
+      ...readings,
+      ...pooled.map((window) => ({
+        label: window.label,
+        kind: window.kind,
+        left: Math.round(window.remainingPercent),
+      })),
+    ],
+    now,
+  );
+}
+
+const RECENT_USE_MS = 30 * 24 * 60 * 60_000;
+
+/** Each provider's weekly limit, starting with the provider of the most chats in the last 30 days. */
+export function weeklyLimitsByUse(
+  presentations: LimitPresentations,
+  threads: ReadonlyArray<
+    Pick<EnvironmentThreadShell, "environmentId" | "providerInstanceId" | "updatedAt">
+  >,
+  now: number,
+) {
+  const drivers = new Map(
+    [...presentations].flatMap(([environmentId, { serverConfig }]) =>
+      (serverConfig?.providers ?? []).map(
+        ({ instanceId, driver }) => [`${environmentId}:${instanceId}`, driver] as const,
+      ),
+    ),
+  );
+  const chats = new Map<ProviderDriverKind, number>();
+  for (const { environmentId, providerInstanceId, updatedAt } of threads) {
+    const driver = drivers.get(`${environmentId}:${providerInstanceId}`);
+    if (driver === undefined || Date.parse(updatedAt) < now - RECENT_USE_MS) continue;
+    chats.set(driver, (chats.get(driver) ?? 0) + 1);
+  }
+  return collectLimitPools(collectLimitAccounts(presentations), now)
+    .flatMap((pool) => {
+      const windows = displayLimitWindows(pool);
+      // A plan without a weekly limit, such as Cursor's, has a monthly one.
+      const window =
+        windows.find(({ kind }) => kind === "weekly") ??
+        windows.find(({ kind }) => kind === "monthly") ??
+        windows[0];
+      return window ? [{ driver: pool.driver, used: window.usedPercent }] : [];
+    })
+    .sort((left, right) => (chats.get(right.driver) ?? 0) - (chats.get(left.driver) ?? 0));
 }
