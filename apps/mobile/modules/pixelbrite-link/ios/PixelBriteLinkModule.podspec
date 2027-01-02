@@ -9,6 +9,6 @@ Pod::Spec.new do |s|
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
   s.source_files = '*.swift'
-  # Built by `scripts/apple` in the pixelbrite-link repository.
+  # Built by `scripts/apple` in pixelbrite/link.
   s.vendored_frameworks = 'PixelBriteLink.xcframework'
 end

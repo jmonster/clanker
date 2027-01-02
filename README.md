@@ -1,88 +1,121 @@
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />
-  </a>
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/clanker/Clanker.icon/Assets/robot-dark.svg">
+  <img alt="Clanker’s robot" src="assets/clanker/Clanker.icon/Assets/robot.svg" width="96">
+</picture>
 
-<h1 align="center">T3 Code</h1>
+# Clanker
 
-<p align="center">The open-source control plane for coding agents.</p>
+Clanker runs coding agents such as Claude Code and Codex on your Mac and
+lets you steer them from your iPhone. It’s a fork of
+[T3 Code](https://github.com/pingdotgg/t3code) that connects the two
+directly, with end-to-end encryption and without an account.
 
-<p align="center">
-  <a href="https://t3.codes/download"><strong>Download</strong></a> ·
-  <a href="https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824">iOS</a> ·
-  <a href="https://play.google.com/store/apps/details?id=com.t3tools.t3code">Android</a> ·
-  <a href="https://app.t3.codes">Web</a> ·
-  <a href="./docs/user/README.md">Docs</a> ·
-  <a href="https://discord.gg/jn4EGJjrvv">Discord</a>
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/hero.webp">
+  <img alt="Clanker in the Pixel Brite theme. On the Mac, an agent implements offline editing. On the iPhone, another reports duplicate photos found during import." src=".github/readme/hero-light.webp">
+</picture>
 
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./.github/readme/hero.webp" width="100%" alt="T3 Code on desktop with a finished Claude thread, next to the phone app asking to approve a command from Codex" />
-  </a>
-</p>
+## What Clanker adds to T3 Code
 
-T3 Code runs the coding agents on your machine and gives them one fast interface. Start a thread at your desk, then approve the next step from your phone.
+- **A direct, private connection.** Your iPhone and Mac reach each other
+  over [Pixel Brite Link](https://github.com/jmonster/pixelbrite/tree/main/link),
+  at home or away, and only they can read what they send. T3 Connect needs
+  an account and sends your traffic through Cloudflare, which decrypts it
+  on the way.
+- **Devices that pair themselves.** The Macs and iPhones on your Apple
+  Account find each other through iCloud Keychain and stay paired until
+  you remove them.
+- **The same settings everywhere.** Your agents, API keys, keyboard
+  shortcuts and themes sync between your devices through iCloud Keychain,
+  where only they can read them.
+- **Alerts from your own Mac.** Each Mac sends its notifications and its
+  own Live Activity straight to Apple’s push service. T3 Code sends your
+  project and thread titles through its own server first.
+- **Live dictation.** Your words appear as you speak, and you can edit
+  them mid-sentence. You [choose](docs/user/voice-input.md) whether
+  your iPhone or your Mac transcribes your speech.
+- **Tap to dictate.** Turn this on in **Settings → Voice** on your iPhone
+  or iPad. A tap in the message field starts dictation without opening
+  the keyboard. Tap the keyboard icon to type, or touch and hold the
+  field to select the whole draft.
+- **Context and limits at a glance.** Rings in the message box show how
+  full the chat’s context window is and how much of your provider’s limit
+  is left. On the iPhone the Usage tab’s icon shows the same for every
+  provider.
+- **Nothing reported to T3.** T3 Code reports the models you use, your
+  token counts and app crashes to its makers unless you turn that off.
+  Clanker sends them nothing.
+- **Two themes.** Pixel Brite is black felt with neon pink, or cream paper
+  in light mode. Twilight Zone is 1950s science fiction in black, white
+  and gray.
 
-Use your existing agent subscription or API key. T3 Code is free and open source.
+[Remote access](docs/user/remote-access.md#pixel-brite-link) · [Voice input](docs/user/voice-input.md) · [Provider setup](docs/user/install.md#providers) · [Permissions](docs/user/permission-modes.md) · [Source control](docs/user/source-control.md)
 
-## Install
+<details>
+<summary><strong>Build for Mac and iPhone</strong></summary>
 
-### Desktop app
+Use an Apple silicon Mac with Xcode, XcodeGen, CocoaPods, Rust, Node.js 26
+and pnpm 12. Sign in to Xcode with an Apple Developer Program account.
+The Mac helper needs a Developer ID Application certificate.
 
-[Download T3 Code](https://t3.codes/download) for macOS, Windows, or Linux. See [package managers, WSL and AppImage](./docs/user/install.md#desktop-app).
+Clone the two repositories side by side. The build scripts compile Link
+from the `link` directory of the Pixel Brite checkout.
 
-### Command line
-
-This installs the `t3` command. Run `t3` to start the server and open the web app.
-
-```bash
-curl -fsSL https://t3.codes/install.sh | sh
+```sh
+git clone https://github.com/jmonster/clanker.git
+git clone https://github.com/jmonster/pixelbrite.git
+cd clanker
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 ```
 
-On Windows, in PowerShell:
+Create a local `.env` file at the root of the Clanker checkout. Supply
+your team ID, a bundle ID you control and the identifier of your iPhone
+from Xcode’s Devices and Simulators window.
 
-```powershell
-irm https://t3.codes/install.ps1 | iex
+```dotenv
+CLANKER_TEAM=ABCDE12345
+CLANKER_ID=com.example.clanker
+CLANKER_DEVICE=your-device-identifier
 ```
 
-To try it once without an install, run `npx t3@latest`.
+Connect the phone to your Mac, then run:
 
-### Phone
+```sh
+scripts/mac
+scripts/duo --provision
+```
 
-Get the app from the [App Store](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824) or [Google Play](https://play.google.com/store/apps/details?id=com.t3tools.t3code). Then follow [remote access](./docs/user/remote-access.md) to connect it to your computer.
+The Mac app installs in `/Applications` and keeps its data in `~/.clanker`.
+On first launch you can import an existing T3 Code profile. Quit T3 Code
+before opening an imported profile because both copies share an identity.
 
-### Sign in to an agent
+In **Settings → Sharing & access**, enable **Allow Pixel Brite Link**.
+For manual pairing, choose **Add device** on the Mac and scan the code
+under **Settings → Environments → Add environment** on the phone.
+See [remote access](docs/user/remote-access.md#pixel-brite-link) for relay
+settings and device removal.
 
-On the machine with your code, choose **Set up** on the Welcome page or open [Settings → Providers](./docs/user/install.md#providers). Sign in to one agent, open a folder and start a [new thread](./docs/user/thread-sidebar.md).
+### Connect a coding agent
 
-## Documentation
+Install and sign in to a provider on the Mac that runs your projects.
+For example, run `codex login` for Codex or `claude auth login` for
+Claude Code. The iPhone uses the agent on that Mac.
 
-[All user guides](./docs/user/README.md#documentation-index) · [Permissions](./docs/user/permission-modes.md) · [Source control](./docs/user/source-control.md) · [Outside agents](./docs/user/outside-agents.md) · [FAQ](./docs/user/faq.md) · [Contributor docs](./docs/README.md#working-on-t3-code)
+### Optional push alerts
 
-## Contributing
+Create a sandbox APNs signing key in your Apple developer account.
+Import it on one Mac and enable **Device Notifications** on the phone.
 
-We have limited review capacity. Small, focused fixes are the most likely to be merged. Features need an approved discussion first.
+```sh
+scripts/mac --push-key KEY_ID < AuthKey_KEY_ID.p8
+```
 
-- Read [CONTRIBUTING.md](./CONTRIBUTING.md) before you report a bug or open a pull request.
-- Put feature requests in [Ideas](https://github.com/pingdotgg/t3code/discussions/categories/ideas).
-- Build from source with the [development runbook](./docs/operations/00_development.md#first-checkout). The [architecture overview](./docs/internals/01_architecture.md) explains how it works.
-- Get help in [Discord](https://discord.gg/jn4EGJjrvv).
+The helper stores the key in iCloud Keychain. Keep the original file
+outside the checkout.
 
-## License
+</details>
 
-The source code in this repository is licensed under the [MIT License](./LICENSE).
+[All docs](docs/README.md)
 
-## Trademarks and forks
-
-The MIT license applies **only to the source code**. It does not grant any rights to T3 Tools, Inc.'s trademarks, branding, or trade dress, including the **T3 Code** name, wordmark, logos, and application icons.
-
-If you fork, redistribute, or build on T3 Code's source code:
-
-- **Use your own branding.** Replace the T3 Code name, wordmark, logos, and application icons in any public fork, redistributed build, website, package, or app store listing.
-- **Be explicitly clear that your project is unofficial.** Do not use the T3 Code name, wordmark, logo, or branding in your own projects without making it unmistakably clear that your project is unofficial and not affiliated with or endorsed by T3 Tools, Inc.
-
-Using our name, wordmark, logo, or branding in a way that suggests official status or affiliation is trademark infringement and unlawful. **Any project indicating or implying that it is an official version of T3 Code when it is not will be pursued to the full extent of the law.**
-
-See [TRADEMARK.md](./TRADEMARK.md) for the full trademark and branding policy.
+Clanker’s own code is under the [Pixel Brite Source License](LICENSE).
+T3 Code’s is under the MIT License.

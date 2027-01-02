@@ -32,7 +32,7 @@ No account required. Only use plain HTTP on a trusted network. **Keep pairing li
 
 ### Pixel Brite Link
 
-[Pixel Brite Link](https://pixelbrite.site) takes your phones and computers to your machine without an account, a VPN or an open port. The two ends find a direct path to each other, on the same Wi-Fi or across the internet. Everything is encrypted from one end to the other, so only they can read what they send.
+[Pixel Brite Link](https://github.com/jmonster/pixelbrite/tree/main/link) takes your phones and computers to your machine without an account, a VPN or an open port. The two ends find a direct path to each other, on the same Wi-Fi or across the internet. Everything is encrypted from one end to the other, so only they can read what they send.
 
 T3 Connect works differently. It sends your traffic through a Cloudflare tunnel, which encrypts it on each part of the way and decrypts it at Cloudflare in between.
 

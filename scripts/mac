@@ -32,7 +32,7 @@ swap_app() {
   if [[ -d "$install_dir/Previous.app" ]]; then rm -rf "$install_dir/Previous.app"; fi
   echo "Installed $app"
 }
-restart_job=es.wabisabiwar.clanker.restart
+restart_job=clanker.restart
 # launchd runs a copy of this script, so it outlives the Clanker thread that asked for it. macOS
 # does not let launchd read the external drive, so nothing here may use the checkout or cache.
 finish_restart() {
@@ -108,9 +108,9 @@ case "${1:-}" in
   --push-sound) shift; exec "$app/$helper" sound "$@" ;;
   --push-test) exec "$app/$helper" test ;;
   --push-status) exec "$app/$helper" status ;;
-  --install-built|--restart|--share|"") ;;
+  --install-built|--restart|"") ;;
   --to) host=${2:?which Mac, by its ssh name?} ;;
-  *) echo "Usage: scripts/mac [--restart|--to MAC|--share|--install-built|--install-cli|--push-key KEY_ID|--push-sound [NAME]|--push-test|--push-status]" >&2; exit 64 ;;
+  *) echo "Usage: scripts/mac [--restart|--to MAC|--install-built|--install-cli|--push-key KEY_ID|--push-sound [NAME]|--push-test|--push-status]" >&2; exit 64 ;;
 esac
 
 stage="$cache/source"
@@ -126,7 +126,7 @@ build_desktop() {
     --exclude='dist' --exclude='dist-electron' --exclude='target' --exclude='build' --exclude='/.env*' \
     --exclude='apps/mobile/ios' --exclude='apps/mobile/android' --exclude='apps/mobile/.expo' \
     --exclude='apps/mobile/.generated' --exclude='apps/mobile-nitro/ios' --exclude='apps/mobile-nitro/android' \
-    --exclude='clanker-patches' ./ "$stage/"
+    ./ "$stage/"
   node --input-type=module -e '
     import { loadRepoEnv } from "./scripts/lib/public-config.ts";
     const env = loadRepoEnv();
@@ -140,7 +140,7 @@ build_desktop() {
   export PATH="$stage/node_modules/.bin:$PATH"
   vp run dist:desktop:artifact --platform mac --arch arm64 --target dir --output-dir "$cache/output"
 }
-case "${1:-}" in --install-built|--restart|--to|--share) ;; *) build_desktop ;; esac
+case "${1:-}" in --install-built|--restart|--to) ;; *) build_desktop ;; esac
 built="$cache/output/mac-arm64/Clanker.app"
 # A restart installs the signed build that just finished. Timestamping it again takes minutes.
 if [[ "${1:-}" != --restart ]]; then
@@ -184,14 +184,6 @@ if [[ "${1:-}" == --to ]]; then
   rsync -a --delete "$neural/model/" "$host:$speech/"
   ssh "$host" open "$app"
   echo "Installed and opened on $host"
-  exit
-fi
-if [[ "${1:-}" == --share ]]; then
-  # macOS opens a downloaded app only with Apple's ticket. A copy over ssh doesn't need one.
-  "$root/../pixelbrite/scripts/with_appstore_connect_auth.sh" \
-    python3 "$root/../pixelbrite-app/scripts/notarize-release.py" "$built" "$cache/notary"
-  ditto -c -k --keepParent "$built" "$cache/Clanker.zip"
-  echo "$cache/Clanker.zip"
   exit
 fi
 if [[ "${1:-}" != --restart ]] && clanker_running; then

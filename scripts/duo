@@ -1,10 +1,8 @@
 #!/bin/bash
-# Build Clanker with its JS bundle embedded and install it on Johnny's Duo,
-# or on another provisioned iPhone named by CLANKER_DEVICE (a UDID).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/account
-cache=$CLANKER_CACHE device=$CLANKER_DEVICE team=$CLANKER_TEAM bundle=$CLANKER_ID
+cache=$CLANKER_CACHE device=${CLANKER_DEVICE:?Set CLANKER_DEVICE in .env} team=$CLANKER_TEAM bundle=$CLANKER_ID
 launch() {
   xcrun devicectl device process launch --device "$device" "$bundle"
 }
@@ -23,7 +21,7 @@ build_release() {
   fi
   local link="$cache/pixelbrite-link"
   mkdir -p "$link"
-  CARGO_TARGET_DIR="$(dirname "$cache")/pixelbrite-link" ../pixelbrite-link/scripts/apple "$link"
+  CARGO_TARGET_DIR="$(dirname "$cache")/pixelbrite-link" ../pixelbrite/link/scripts/apple "$link"
   cd apps/mobile
   ln -sfn "$link/PixelBriteLink.xcframework" modules/pixelbrite-link/ios/PixelBriteLink.xcframework
   if [[ ! -f "$cache/native" || ! -f ios/Clanker.xcworkspace/contents.xcworkspacedata || app.config.ts -nt "$cache/native" || ../../.env -nt "$cache/native" || "$cache/dependencies" -nt "$cache/native" || -n "$(find plugins modules assets/splash assets/widget ../../assets/clanker -type f -newer "$cache/native" -print -quit)" ]]; then

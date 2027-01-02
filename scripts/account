@@ -5,3 +5,8 @@ settings=$(node --input-type=module -e '
 ')
 while IFS= read -r setting; do export "${setting?}"; done <<< "$settings"
 unset settings setting
+: "${CLANKER_TEAM:?Set CLANKER_TEAM in .env}"
+if [[ "$CLANKER_ID" == com.example.clanker ]]; then
+  echo "Set your own CLANKER_ID in .env" >&2
+  exit 1
+fi
