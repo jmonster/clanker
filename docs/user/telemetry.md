@@ -2,6 +2,8 @@
 
 In **Settings → General → Privacy & telemetry** on web or desktop choose a level. Usage events exclude prompts, replies, file contents and repository names. See the [privacy policy](https://t3.codes/privacy-policy) for collection and retention details.
 
+Clanker sends none of it to T3. Until Clanker has a server of its own for this, usage events, agent feedback and crash reports go nowhere, whatever these settings say.
+
 - **Minimal** (default) sends individual events with device and app details, provider, catalog model, permissions, tool names, outcomes, timings and token counts. Vendor lists can include early-access models. Custom names become labels. Connection diagnostics are on.
 - **Full** adds filtered custom model names, sign-in type, enabled providers, changed setting names, tool counts, performance and automatic error reports. **Assume a custom name can identify your company or deployment.**
 - **Off** stops usage events, automatic error reports, connection diagnostics and agent feedback delivery. Queued events are dropped. In-flight requests can finish. Provider requests, update checks, mobile reports, local logs and your own exports have separate controls.

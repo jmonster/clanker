@@ -42,6 +42,7 @@ import {
   PeerLinkThreadReadError,
 } from "./peerLink.ts";
 import {
+  PrivateConnectionAnswerInput,
   PrivateConnectionError,
   PrivateConnectionInvitation,
   PrivateConnectionRemoveInput,
@@ -692,6 +693,7 @@ export const WS_METHODS = {
   privateConnectionConfigure: "privateConnection.configure",
   privateConnectionInvite: "privateConnection.invite",
   privateConnectionRemove: "privateConnection.remove",
+  privateConnectionAnswer: "privateConnection.answer",
   serverGetSettings: "server.getSettings",
   serverUpdateSettings: "server.updateSettings",
   serverDiscoverSourceControl: "server.discoverSourceControl",
@@ -1224,6 +1226,11 @@ const WsPrivateConnectionInviteRpc = Rpc.make(WS_METHODS.privateConnectionInvite
 
 const WsPrivateConnectionRemoveRpc = Rpc.make(WS_METHODS.privateConnectionRemove, {
   payload: PrivateConnectionRemoveInput,
+  error: Schema.Union([PrivateConnectionError, EnvironmentAuthorizationError]),
+});
+
+const WsPrivateConnectionAnswerRpc = Rpc.make(WS_METHODS.privateConnectionAnswer, {
+  payload: PrivateConnectionAnswerInput,
   error: Schema.Union([PrivateConnectionError, EnvironmentAuthorizationError]),
 });
 
@@ -2910,6 +2917,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsPrivateConnectionConfigureRpc,
   WsPrivateConnectionInviteRpc,
   WsPrivateConnectionRemoveRpc,
+  WsPrivateConnectionAnswerRpc,
   WsPeerLinksSubscribeThreadRpc,
   WsPeerLinksThreadHistoryPageRpc,
   WsPeerLinksThreadItemRpc,

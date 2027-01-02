@@ -26,6 +26,7 @@ export function CatalogPicker<Entry extends CatalogEntry>({
   empty,
   showAllLabel,
   describe,
+  search,
 }: {
   items: ReadonlyArray<Entry>;
   value: string;
@@ -39,14 +40,17 @@ export function CatalogPicker<Entry extends CatalogEntry>({
   showAllLabel: (count: number) => string;
   /** The line under each name; model slugs by default. */
   describe?: (entry: Entry) => string | undefined;
+  search?: (items: ReadonlyArray<Entry>, query: string) => ReadonlyArray<Entry>;
 }) {
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
   const needle = foldSearchText(query.trim());
   const selected = items.find((entry) => entry.id === value);
-  const matches = items.filter((entry) =>
-    foldSearchText(`${entry.name} ${entry.id}`).includes(needle),
-  );
+  const matches = !needle
+    ? items
+    : search
+      ? search(items, needle)
+      : items.filter((entry) => foldSearchText(`${entry.name} ${entry.id}`).includes(needle));
   const shown = showAll ? matches : matches.slice(0, SHOWN_ROWS);
   const row = (entry: Entry) => {
     const description = describe ? describe(entry) : entry.id;
@@ -76,7 +80,9 @@ export function CatalogPicker<Entry extends CatalogEntry>({
           className="rounded-lg bg-background px-3 py-2 text-foreground"
         />
       </View>
-      {selected && !shown.some((entry) => entry.id === selected.id) ? row(selected) : null}
+      {selected && (!search || !needle) && !shown.some((entry) => entry.id === selected.id)
+        ? row(selected)
+        : null}
       {shown.map(row)}
       {matches.length === 0 ? (
         <Separated>

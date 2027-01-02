@@ -220,6 +220,7 @@ import { ThreadInlineFilePreview } from "./ThreadInlineFilePreview";
 import { flattenThemeColor, themeColorWithContrast } from "../../lib/mobileTheme";
 import { PresentationSource } from "../../components/ui/NativePresentation";
 import { NativeScrollViewMarker } from "../../native/NativeScrollViewMarker";
+import { AnimatedVirtualizedRow } from "../../native/VirtualizedRow";
 import Animated, { FadeIn, FadeInDown, type SharedValue } from "react-native-reanimated";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { scopedThreadKey } from "../../lib/scopedEntities";
@@ -3653,7 +3654,7 @@ function DisclosureRow(props: {
   const offset = useSyncExternalStore(subscribe, getOffset, getOffset);
   const entering = !!layout && previous === undefined;
   return (
-    <Animated.View
+    <AnimatedVirtualizedRow
       collapsable={false}
       style={
         layout
@@ -3673,7 +3674,7 @@ function DisclosureRow(props: {
       }
     >
       {props.children}
-    </Animated.View>
+    </AnimatedVirtualizedRow>
   );
 }
 
@@ -4937,7 +4938,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     reportHeaderMaterialVisibility(
       nativeEvent.contentOffset.y + (usesNativeAutomaticInsets ? barInset : 0) > 6,
     );
-    handleMetricsChange();
+    // After landing, the list reports changes to isAtEnd and isFollowingEnd directly.
+    if (settling) handleMetricsChange();
     readAloudFeedScrolled();
     const dragOrigin = keyboardDismissDragOriginRef.current;
     if (
@@ -4947,7 +4949,11 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       keyboardDismissDragOriginRef.current = null;
       void KeyboardController.dismiss();
     }
-    if (props.historyControls !== undefined || historyAutoLoadRef.current.phase !== "idle") {
+    if (
+      props.historyControls?.hasMoreHistory ||
+      gapSeamsByRow.size > 0 ||
+      historyAutoLoadRef.current.phase !== "idle"
+    ) {
       const normalizedOffset = nativeEvent.contentOffset.y + contentTopInsetOffset;
       dispatchHistoryAutoLoad(
         isDraggingRef.current && normalizedOffset < -1 ? "intent-up" : "scroll",

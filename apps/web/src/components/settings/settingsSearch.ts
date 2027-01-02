@@ -77,6 +77,7 @@ export interface SettingsSearchItem {
   readonly primaryEnvironmentOnly?: boolean;
   readonly wslAvailableOnly?: boolean;
   readonly managedTunnelOnly?: boolean;
+  readonly relayedActivityOnly?: boolean;
   readonly peerLinksOnly?: boolean;
   readonly fastWorktreeCheckoutOnly?: boolean;
   readonly deleteOldToolCallsOnly?: boolean;
@@ -96,6 +97,7 @@ export interface SettingsSearchAvailability {
   readonly isWslSettingsRowVisible: boolean;
   readonly hasThreadAutoSettlement: boolean;
   readonly managedTunnelActive?: boolean;
+  readonly relaysAgentActivity?: boolean;
   readonly hasPeerLinkHost?: boolean;
   readonly hasFastWorktreeCheckoutEnvironment?: boolean;
   readonly hasDeleteOldToolCallsEnvironment?: boolean;
@@ -952,6 +954,13 @@ const SETTINGS_ROWS = [
     ],
   },
   {
+    id: "icloud-sync",
+    title: msg("Sync settings with iCloud"),
+    to: "/settings/general",
+    scope: "environment-defaults",
+    searchTerms: [msg("icloud keychain sync same settings devices mac iphone detach separate")],
+  },
+  {
     id: "language",
     title: msg("Language"),
     to: "/settings/general",
@@ -1720,9 +1729,8 @@ const SETTINGS_ROWS = [
   {
     id: "t3-connect",
     localEnvironmentOnly: true,
-    title: msg("T3 Connect"),
+    title: msg("T3 Connect (T3 cloud)"),
     to: "/settings/access",
-    targetId: "access-settings",
     searchTerms: [msg("managed tunnel cloud other devices remote tunnels limit t3 chat")],
     desktopOnly: true,
     cloudOnly: true,
@@ -1739,7 +1747,7 @@ const SETTINGS_ROWS = [
     id: "connect-device-approval",
     title: msg("Require approval for new devices"),
     to: "/settings/access",
-    targetId: "access-settings",
+    targetId: "t3-connect",
     searchTerms: [
       msg("t3 connect devices approve deny trust revoke pairing code security account"),
     ],
@@ -1751,7 +1759,7 @@ const SETTINGS_ROWS = [
     localEnvironmentOnly: true,
     title: msg("Hold webhooks while offline"),
     to: "/settings/access",
-    targetId: "access-settings",
+    targetId: "t3-connect",
     searchTerms: [msg("webhook automations offline queue mailbox t3 connect")],
     cloudOnly: true,
     managedTunnelOnly: true,
@@ -1761,17 +1769,20 @@ const SETTINGS_ROWS = [
     localEnvironmentOnly: true,
     title: msg("Publish agent activity"),
     to: "/settings/access",
-    targetId: "access-settings",
+    targetId: "t3-connect",
     searchTerms: [msg("mobile push notifications live activities cloud tunnel")],
     cloudOnly: true,
+    relayedActivityOnly: true,
   },
   {
     id: "preview-tunnel",
-    title: msg("Preview tunnel"),
+    title: msg("Open local servers on other devices"),
     to: "/settings/access",
     targetId: "access-settings",
     searchTerms: [
-      msg("localhost loopback port forwarding open on this device browser tabs stream security"),
+      msg(
+        "preview tunnel localhost loopback port forwarding open on this device browser tabs stream security",
+      ),
     ],
   },
   {
@@ -2242,6 +2253,7 @@ export function filterAvailableSettingsSearchItems(
       (!item.wslAvailableOnly || availability.isWslSettingsRowVisible) &&
       (!item.requiresThreadAutoSettlement || availability.hasThreadAutoSettlement) &&
       (!item.managedTunnelOnly || availability.managedTunnelActive === true) &&
+      (!item.relayedActivityOnly || availability.relaysAgentActivity === true) &&
       (!item.peerLinksOnly || availability.hasPeerLinkHost === true) &&
       (!item.fastWorktreeCheckoutOnly ||
         availability.hasFastWorktreeCheckoutEnvironment === true) &&

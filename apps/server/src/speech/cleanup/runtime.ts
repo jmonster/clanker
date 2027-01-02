@@ -90,7 +90,12 @@ export async function loadCleanupTagger(
 
   const worker = new NodeWorkerThreads.Worker(workerEntry, {
     eval: true,
-    workerData: { baseUrl, modelPath: NodePath.join(folder, MODEL), outputs: OUTPUTS },
+    workerData: {
+      baseUrl,
+      maxTokens: MAX_TOKENS,
+      modelPath: NodePath.join(folder, MODEL),
+      outputs: OUTPUTS,
+    },
   });
   const pending = new Map<number, ReturnType<typeof Promise.withResolvers<ReadonlyArray<Head>>>>();
   let nextId = 0;

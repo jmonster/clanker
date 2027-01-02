@@ -8,7 +8,10 @@ import {
   isReasoningSelect,
   selectableProviderOptionChoices,
 } from "@t3tools/client-runtime/model-traits";
-import { textGenerationConfig } from "@t3tools/client-runtime/settings-models";
+import {
+  type ModelSettingChoice,
+  textGenerationConfig,
+} from "@t3tools/client-runtime/settings-models";
 import { pinnedQueuedEditModel } from "@t3tools/client-runtime/queued-run-edit";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { resolveUnstartedThreadModelSelection } from "@t3tools/client-runtime/state/unstarted-thread-model";
@@ -110,12 +113,10 @@ export type DraftModelPickerTarget = {
   readonly onUpdateRuntimeMode?: (runtimeMode: RuntimeMode) => void;
   /** Lists only models that can write text such as titles. */
   readonly textGeneration?: boolean;
-  /** A first row for choosing no model. */
-  readonly noModel?: {
-    readonly label: string;
-    readonly selected: boolean;
-    readonly onSelect: () => void;
-  };
+  readonly modelChoices?: ReadonlyArray<ModelSettingChoice>;
+  readonly onSelectModelChoice?: (id: ModelSettingChoice["id"]) => void;
+  readonly catalog?: Atom.Atom<{ readonly options: ReadonlyArray<ModelOption> } | null>;
+  readonly hideFavorites?: boolean;
 };
 type PickerTarget = ThreadRef | DraftModelPickerTarget;
 type Rail = "favorites" | string;
@@ -192,6 +193,7 @@ const lastModelSelectionOf = (preferences: Preferences) => preferences.lastModel
 const NO_SHELL = Atom.make(null);
 const NO_PROJECT = Atom.make(null);
 const NO_SETTINGS = Atom.make<ComposerSettings>({});
+const NO_DRAFT_CATALOG = Atom.make(null);
 
 /** What the composer chip shows: the model's short name and its reasoning effort. */
 export function useModelSummary(current: ModelOption | null, selection: ModelSelection | null) {
@@ -233,6 +235,7 @@ type MainRowMap = {
     readonly option: ModelOption;
     readonly selected: boolean;
     readonly favorite: boolean;
+    readonly showFavorite: boolean;
     readonly showProvider: boolean;
     /** Another listed row has an account badge, so every title starts after one. */
     readonly reserveBadge: boolean;
@@ -241,7 +244,8 @@ type MainRowMap = {
     readonly providerKey: string;
     readonly expanded: boolean;
   };
-  noModel: {
+  modelChoice: {
+    readonly id: ModelSettingChoice["id"];
     readonly label: string;
     readonly selected: boolean;
   };
@@ -256,7 +260,7 @@ type MainRowMap = {
 type PickerActions = {
   readonly selectRail: (id: Rail) => void;
   readonly selectModel: (key: string) => void;
-  readonly selectNoModel: () => void;
+  readonly selectModelChoice: (id: ModelSettingChoice["id"]) => void;
   readonly toggleLegacy: (providerKey: string) => void;
   readonly toggleFavorite: (option: ModelOption) => void;
   readonly setOption: (id: string, value: string | boolean) => void;
@@ -467,37 +471,39 @@ function ModelRowView(props: MainRowMap["model"]) {
           </View>
           {props.selected ? <Icon name="checkmark" size={17} color={theme.icon} /> : null}
         </Pressable>
-        <Pressable
-          onPress={() => actions?.current.toggleFavorite(props.option)}
-          accessibilityTitle={
-            props.favorite
-              ? m(
-                  msg`Remove from favorites: ${{ provider: props.option.providerLabel }}, ${{ model: props.option.label }}`,
-                )
-              : m(
-                  msg`Add to favorites: ${{ provider: props.option.providerLabel }}, ${{ model: props.option.label }}`,
-                )
-          }
-          layout={{ width: 44, height: 44, justifyContent: "center", alignItems: "center" }}
-        >
-          <Icon
-            name={props.favorite ? "star.fill" : "star"}
-            size={18}
-            color={props.favorite ? theme.icon : theme.iconSubtle}
-          />
-        </Pressable>
+        {props.showFavorite ? (
+          <Pressable
+            onPress={() => actions?.current.toggleFavorite(props.option)}
+            accessibilityTitle={
+              props.favorite
+                ? m(
+                    msg`Remove from favorites: ${{ provider: props.option.providerLabel }}, ${{ model: props.option.label }}`,
+                  )
+                : m(
+                    msg`Add to favorites: ${{ provider: props.option.providerLabel }}, ${{ model: props.option.label }}`,
+                  )
+            }
+            layout={{ width: 44, height: 44, justifyContent: "center", alignItems: "center" }}
+          >
+            <Icon
+              name={props.favorite ? "star.fill" : "star"}
+              size={18}
+              color={props.favorite ? theme.icon : theme.iconSubtle}
+            />
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
 }
 
-function NoModelRowView(props: MainRowMap["noModel"]) {
+function ModelChoiceRowView(props: MainRowMap["modelChoice"]) {
   const theme = useTheme();
   const actions = useContext(ActionsContext);
   return (
     <View layout={{ paddingLeft: 8, paddingRight: 8, paddingBottom: 2 }}>
       <Pressable
-        onPress={() => actions?.current.selectNoModel()}
+        onPress={() => actions?.current.selectModelChoice(props.id)}
         layout={{
           flexDirection: "row",
           alignItems: "center",
@@ -760,7 +766,7 @@ const mainRenderers: ListRenderers<MainRowMap> = {
   header: ({ item }) => <SectionHeaderView {...item.data} />,
   model: ({ item }) => <ModelRowView {...item.data} />,
   legacyToggle: ({ item }) => <LegacyToggleView {...item.data} />,
-  noModel: ({ item }) => <NoModelRowView {...item.data} />,
+  modelChoice: ({ item }) => <ModelChoiceRowView {...item.data} />,
   empty: ({ item }) => <EmptyView message={item.data.message} />,
   options: () => <ListOptionsView />,
 };
@@ -791,6 +797,7 @@ function ModelPickerContent() {
   const railChoice = useAtomValue(railAtom);
   const threadTarget = isDraftTarget(target) ? null : target;
   const draftTarget = isDraftTarget(target) ? target : null;
+  const draftCatalog = useAtomValue(draftTarget?.catalog ?? NO_DRAFT_CATALOG);
   const threadPicks = useThreadPicks(threadTarget);
   const draftEnvironmentConfig = useAtomValue(
     serverEnvironment.configValueAtom(draftTarget?.environmentId ?? null),
@@ -805,7 +812,8 @@ function ModelPickerContent() {
       ? { ...draftConfig, providers: draftConfig.providers.filter(offersProvider) }
       : draftConfig;
   const draftOptions = draftTarget
-    ? buildModelOptions(offeredConfig, draftTarget.selection, draftTarget.projectId)
+    ? (draftCatalog?.options ??
+      buildModelOptions(offeredConfig, draftTarget.selection, draftTarget.projectId))
     : [];
   const draftCurrent = draftTarget
     ? findModelOption(draftConfig, draftOptions, draftTarget.selection)
@@ -816,7 +824,10 @@ function ModelPickerContent() {
   const current = draftTarget ? draftCurrent : threadPicks.current;
   const runtimeMode = draftTarget ? draftTarget.runtimeMode : threadPicks.runtimeMode;
 
-  const favorites = resolveModelPreferences(config?.settings ?? DEFAULT_SERVER_SETTINGS).favorites;
+  const showFavorites = draftTarget?.hideFavorites !== true;
+  const favorites = showFavorites
+    ? resolveModelPreferences(config?.settings ?? DEFAULT_SERVER_SETTINGS).favorites
+    : [];
   const providers = config?.providers ?? [];
   // A favorite saved under an alias sits on its catalog row.
   const favoriteKeys = new Set(
@@ -827,7 +838,8 @@ function ModelPickerContent() {
   const groups = groupByProvider(options);
   const validRailChoice =
     railChoice !== null &&
-    (railChoice === "favorites" || groups.some((group) => group.providerKey === railChoice))
+    ((showFavorites && railChoice === "favorites") ||
+      groups.some((group) => group.providerKey === railChoice))
       ? railChoice
       : null;
   const rail: Rail =
@@ -875,7 +887,7 @@ function ModelPickerContent() {
   const actionsRef = useRef<PickerActions>({
     selectRail: () => {},
     selectModel: () => {},
-    selectNoModel: () => {},
+    selectModelChoice: () => {},
     toggleLegacy: () => {},
     toggleFavorite: () => {},
     setOption: () => {},
@@ -916,8 +928,8 @@ function ModelPickerContent() {
         }
         uikit().dismissSheet();
       },
-      selectNoModel: () => {
-        draftTarget?.noModel?.onSelect();
+      selectModelChoice: (id) => {
+        draftTarget?.onSelectModelChoice?.(id);
         uikit().dismissSheet();
       },
       toggleLegacy: (providerKey) => {
@@ -994,13 +1006,16 @@ function ModelPickerContent() {
             left.data.option.notice === right.data.option.notice &&
             left.data.selected === right.data.selected &&
             left.data.favorite === right.data.favorite &&
+            left.data.showFavorite === right.data.showFavorite &&
             left.data.showProvider === right.data.showProvider &&
             left.data.reserveBadge === right.data.reserveBadge,
           legacyToggle: (left, right) =>
             left.data.providerKey === right.data.providerKey &&
             left.data.expanded === right.data.expanded,
-          noModel: (left, right) =>
-            left.data.label === right.data.label && left.data.selected === right.data.selected,
+          modelChoice: (left, right) =>
+            left.data.id === right.data.id &&
+            left.data.label === right.data.label &&
+            left.data.selected === right.data.selected,
           empty: (left, right) => left.data.message === right.data.message,
           options: (left, right) => left.data.signature === right.data.signature,
         },
@@ -1037,18 +1052,22 @@ function ModelPickerContent() {
   };
 
   const railItems = [
-    {
-      type: "rail" as const,
-      key: "favorites",
-      data: {
-        id: "favorites" as Rail,
-        title: m(msg({ context: "section heading for favorite models" })`Favorites`),
-        driver: null,
-        iconUrl: null,
-        badge: undefined,
-        selected: rail === "favorites",
-      },
-    },
+    ...(showFavorites
+      ? [
+          {
+            type: "rail" as const,
+            key: "favorites",
+            data: {
+              id: "favorites" as Rail,
+              title: m(msg({ context: "section heading for favorite models" })`Favorites`),
+              driver: null,
+              iconUrl: null,
+              badge: undefined,
+              selected: rail === "favorites",
+            },
+          },
+        ]
+      : []),
     ...groups.map((group) => ({
       type: "rail" as const,
       key: `provider:${group.providerKey}`,
@@ -1075,17 +1094,20 @@ function ModelPickerContent() {
         readonly key: string;
         readonly data: MainRowMap["legacyToggle"];
       }
-    | { readonly type: "noModel"; readonly key: string; readonly data: MainRowMap["noModel"] }
+    | {
+        readonly type: "modelChoice";
+        readonly key: string;
+        readonly data: MainRowMap["modelChoice"];
+      }
     | { readonly type: "empty"; readonly key: string; readonly data: MainRowMap["empty"] }
     | { readonly type: "options"; readonly key: string; readonly data: MainRowMap["options"] }
   > = [];
 
   if (!searching) {
-    if (draftTarget?.noModel !== undefined) {
-      const { label, selected } = draftTarget.noModel;
-      mainItems.push({ type: "noModel", key: "noModel", data: { label, selected } });
+    for (const { id, label, selected } of draftTarget?.modelChoices ?? []) {
+      mainItems.push({ type: "modelChoice", key: `choice:${id}`, data: { id, label, selected } });
     }
-    if (rail === "favorites") {
+    if (showFavorites && rail === "favorites") {
       mainItems.push({
         type: "header",
         key: "header:favorites",
@@ -1117,7 +1139,7 @@ function ModelPickerContent() {
       data: {
         message: searching
           ? m(msg("No matching models"))
-          : rail === "favorites"
+          : showFavorites && rail === "favorites"
             ? m(msg("No favorite models"))
             : m(msg("No available models")),
       },
@@ -1132,6 +1154,7 @@ function ModelPickerContent() {
           option,
           selected: option.key === current?.key,
           favorite: favoriteKeys.has(option.key),
+          showFavorite: showFavorites,
           showProvider: showProviderOnRow,
           reserveBadge,
         },

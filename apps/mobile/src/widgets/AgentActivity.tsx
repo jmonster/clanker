@@ -1,4 +1,4 @@
-import { HStack, Image, Link, Spacer, Text, VStack, ZStack } from "@expo/ui/swift-ui";
+import { HStack, Image, Link, Spacer, Text, VStack } from "@expo/ui/swift-ui";
 import type { ComponentProps } from "react";
 import {
   accessibilityElement,
@@ -65,8 +65,11 @@ export interface AgentActivityText {
 }
 
 export interface AgentActivityProps {
+  readonly scheme?: string;
   readonly text?: AgentActivityText;
   readonly title: string;
+  /** The Mac whose agents these are. */
+  readonly machine?: string;
   readonly subtitle: string;
   readonly activeCount: number;
   readonly updatedAt: string;
@@ -175,10 +178,9 @@ function AgentActivity(
   const showCompactGlyph = !attentionRow && !failedRow && !allDone && !environment.isStale;
   const summary = attentionSuffix || activeLabel;
 
-  // Widget taps target the containing app, so its production scheme is safe in every build.
   const rowDeepLink = (row: AgentActivityRowProps | undefined): string | null =>
     row && row.deepLink.startsWith("/") && !row.deepLink.startsWith("//")
-      ? `t3code://${row.deepLink.slice(1)}`
+      ? `${props.scheme ?? "t3code"}://${row.deepLink.slice(1)}`
       : null;
   const deepLink = rowDeepLink(attentionRow ?? row0);
   const linkModifiers = deepLink ? [widgetURL(deepLink)] : [];
@@ -284,13 +286,17 @@ function AgentActivity(
           ...(deepLink ? [widgetURL(deepLink)] : []),
         ]}
       >
-        <ZStack>
-          <HStack spacing={0} alignment="center">
-            {renderLogo(13, primaryForeground)}
-            <Spacer minLength={0} />
-          </HStack>
-          <HStack spacing={6} alignment="center">
-            <Spacer minLength={0} />
+        <HStack spacing={7} alignment="center">
+          {renderLogo(13, primaryForeground)}
+          {props.machine ? (
+            <Text
+              modifiers={[font({ size: 12 }), foregroundStyle(secondaryForeground), lineLimit(1)]}
+            >
+              {props.machine}
+            </Text>
+          ) : null}
+          <Spacer minLength={8} />
+          <HStack spacing={6} alignment="center" modifiers={[layoutPriority(1)]}>
             <Text
               modifiers={[
                 font({ weight: "semibold", size: 13 }),
@@ -314,9 +320,8 @@ function AgentActivity(
                 {attentionSuffix}
               </Text>
             ) : null}
-            <Spacer minLength={0} />
           </HStack>
-        </ZStack>
+        </HStack>
         {row0 ? renderCompactRow(row0) : null}
         {row1 ? renderCompactRow(row1) : null}
         {row2 ? renderCompactRow(row2) : null}
@@ -406,7 +411,18 @@ function AgentActivity(
       </HStack>
     ),
     expandedCenter: null,
-    expandedTrailing: null,
+    expandedTrailing: props.machine ? (
+      <Text
+        modifiers={[
+          padding({ trailing: 4, vertical: 4 }),
+          font({ size: 12 }),
+          foregroundStyle(secondaryForeground),
+          lineLimit(1),
+        ]}
+      >
+        {props.machine}
+      </Text>
+    ) : null,
     expandedBottom: (
       <VStack
         alignment="leading"
@@ -425,4 +441,7 @@ function AgentActivity(
   };
 }
 
-export default createLiveActivity<AgentActivityProps>("AgentActivity", AgentActivity);
+export const agentActivityNamed = (name: string) =>
+  createLiveActivity<AgentActivityProps>(name, AgentActivity);
+
+export default agentActivityNamed("AgentActivity");

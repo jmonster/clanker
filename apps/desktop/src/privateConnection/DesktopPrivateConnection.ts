@@ -60,6 +60,8 @@ export class DesktopPrivateConnection extends Context.Service<
       DesktopPrivateConnectionError
     >;
     readonly remove: (port: number) => Effect.Effect<void, DesktopPrivateConnectionError>;
+    /** Tells every link a machine's present relays. The links to other machines ignore them. */
+    readonly update: (invitation: string) => Effect.Effect<void>;
   }
 >()("@t3tools/desktop/privateConnection/DesktopPrivateConnection") {}
 
@@ -79,7 +81,9 @@ const make = Effect.gen(function* () {
 
   const links = yield* Ref.make<ReadonlyMap<number, LinkJson>>(new Map());
   const running = yield* FiberMap.make<number>();
-  const power = yield* PubSub.unbounded<"pause" | "resume">();
+  const commands = yield* PubSub.unbounded<
+    { readonly type: "pause" | "resume" } | { readonly type: "update"; readonly pass: string }
+  >();
   const saving = yield* Semaphore.make(1);
 
   /** The other computer's user sees it. A Mac's hostname can be one that a router gave it. */
@@ -116,7 +120,7 @@ const make = Effect.gen(function* () {
         shell: false,
         stdin: {
           stream: Stream.succeed<unknown>(link).pipe(
-            Stream.concat(Stream.fromPubSub(power).pipe(Stream.map((type) => ({ type })))),
+            Stream.concat(Stream.fromPubSub(commands)),
             Stream.map(line),
             Stream.encodeText,
           ),
@@ -165,8 +169,12 @@ const make = Effect.gen(function* () {
   });
 
   const publish = Effect.runSyncWith(yield* Effect.context<never>());
-  yield* powerMonitor.onSimpleEvent("suspend", () => publish(PubSub.publish(power, "pause")));
-  yield* powerMonitor.onSimpleEvent("resume", () => publish(PubSub.publish(power, "resume")));
+  yield* powerMonitor.onSimpleEvent("suspend", () =>
+    publish(PubSub.publish(commands, { type: "pause" })),
+  );
+  yield* powerMonitor.onSimpleEvent("resume", () =>
+    publish(PubSub.publish(commands, { type: "resume" })),
+  );
 
   return DesktopPrivateConnection.of({
     start: Effect.gen(function* () {
@@ -209,6 +217,9 @@ const make = Effect.gen(function* () {
     remove: Effect.fn("DesktopPrivateConnection.remove")(function* (port) {
       yield* save((all) => all.delete(port));
       yield* FiberMap.remove(running, port);
+    }),
+    update: Effect.fn("DesktopPrivateConnection.update")(function* (pass) {
+      yield* PubSub.publish(commands, { type: "update", pass });
     }),
   });
 });

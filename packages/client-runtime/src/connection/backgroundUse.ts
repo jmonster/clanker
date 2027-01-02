@@ -20,6 +20,17 @@ export function isUsedInBackground(environmentId: EnvironmentId): boolean {
   return Array.from(environmentsByWork.values()).some((ids) => ids.has(environmentId));
 }
 
+export function observeBackgroundWork(listener: (busy: boolean) => void): () => void {
+  let busy = environmentsByWork.size > 0;
+  listener(busy);
+  return onBackgroundUseChange(() => {
+    const next = environmentsByWork.size > 0;
+    if (busy === next) return;
+    busy = next;
+    listener(busy);
+  });
+}
+
 export function onBackgroundUseChange(listener: () => void): () => void {
   listeners.add(listener);
   return () => {

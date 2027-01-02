@@ -1,3 +1,4 @@
+import Constants from "expo-constants";
 import { requireOptionalNativeModule } from "expo";
 
 import { getMessages } from "gt-react-native";
@@ -31,7 +32,15 @@ async function updateTimeline(
 ) {
   if (!requireOptionalNativeModule("ExpoWidgets")) return;
   const { default: widget } = await import("./AgentActivityWidget");
+  const timeline = agentActivityWidgetTimeline(
+    source,
+    publishedAt,
+    resolve ?? (await getMessages()),
+  );
+  const scheme = Constants.expoConfig?.scheme;
   widget.updateTimeline(
-    agentActivityWidgetTimeline(source, publishedAt, resolve ?? (await getMessages())),
+    typeof scheme === "string"
+      ? timeline.map((entry) => ({ ...entry, props: { ...entry.props, scheme } }))
+      : timeline,
   );
 }

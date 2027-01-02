@@ -470,7 +470,7 @@ function handleStorageChange(e: StorageEvent) {
 
 let removeWindowListeners: (() => void) | null = null;
 
-function subscribe(listener: () => void): () => void {
+export function subscribe(listener: () => void): () => void {
   if (typeof window === "undefined") return () => {};
   listeners.push(listener);
 

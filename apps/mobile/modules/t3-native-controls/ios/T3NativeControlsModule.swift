@@ -5,6 +5,14 @@ import Security
 import UIKit
 import UniformTypeIdentifiers
 import WidgetKit
+import notify
+
+// LegendList mounts only its window of rows. None of their children uses
+// removeClippedSubviews, so Fabric's per-commit clip walk can stop here.
+final class T3VirtualizedRowView: ExpoView {
+  @objc(updateClippedSubviewsWithClipRect:relativeToView:)
+  func updateClippedSubviews(_ rect: CGRect, relativeTo view: UIView) {}
+}
 
 @ExpoModule("T3NativeControls")
 public final class T3NativeControlsModule: Module {
@@ -17,9 +25,10 @@ public final class T3NativeControlsModule: Module {
   private var finishedFilePreview: String?
   /// Static because React Native hands every reloaded JS instance the original launch options.
   @MainActor private static var consumedLaunchURL: String?
+  private var sharedItemsWatch = NOTIFY_TOKEN_INVALID
 
   public func definition() -> ModuleDefinition {
-    Events("videoPlaybackChange")
+    Events("videoPlaybackChange", "sharedItemsChange")
     Constants {
       if #available(iOS 26.0, *) {
         return [
@@ -70,6 +79,61 @@ public final class T3NativeControlsModule: Module {
 
     View(T3TitleMenuTapAreaInstaller.self) {
       ViewName("TitleMenuTapArea")
+    }
+
+    View(T3VirtualizedRowView.self) {
+      ViewName("VirtualizedRow")
+    }
+
+    View(T3PressGuardView.self) {
+      ViewName("PressGuard")
+    }
+
+    // Small items that the user's phones and Macs share through iCloud Keychain.
+    AsyncFunction("sharedItems") { (service: String) -> [String] in
+      let query = Self.sharedItem(service).merging([
+        kSecMatchLimit as String: kSecMatchLimitAll,
+        kSecReturnData as String: true,
+      ]) { $1 }
+      var found: CFTypeRef?
+      let status = SecItemCopyMatching(query as CFDictionary, &found)
+      if status == errSecItemNotFound { return [] }
+      guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+      return (found as? [Data] ?? []).map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    OnStartObserving("sharedItemsChange") {
+      var known = Self.sharedItemVersions()
+      // iOS says this of the whole Keychain, and for what iCloud brings there is nothing else.
+      notify_register_dispatch("com.apple.security.keychainchanged", &self.sharedItemsWatch, .main) { [weak self] _ in
+        let now = Self.sharedItemVersions()
+        for service in Set(known.keys).union(now.keys) where known[service] != now[service] {
+          self?.sendEvent("sharedItemsChange", ["service": service])
+        }
+        known = now
+      }
+    }
+
+    OnStopObserving("sharedItemsChange") {
+      notify_cancel(self.sharedItemsWatch)
+      self.sharedItemsWatch = NOTIFY_TOKEN_INVALID
+    }
+
+    AsyncFunction("shareItem") { (service: String, account: String, value: String) in
+      let item = Self.sharedItem(service).merging([kSecAttrAccount as String: account]) { $1 }
+      var current: CFTypeRef?
+      let lookup = item.merging([kSecReturnData as String: true]) { $1 }
+      var status = SecItemCopyMatching(lookup as CFDictionary, &current)
+      // An unchanged item would still go out to every device.
+      if status == errSecSuccess, current as? Data == Data(value.utf8) { return }
+      let values: [String: Any] = [
+        kSecValueData as String: Data(value.utf8),
+        kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+      ]
+      status = status == errSecItemNotFound
+        ? SecItemAdd(item.merging(values) { $1 } as CFDictionary, nil)
+        : SecItemUpdate(item as CFDictionary, values as CFDictionary)
+      guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
     }
 
     AsyncFunction("generateDpopKey") { T3DpopKeys.generate() }
@@ -185,6 +249,10 @@ public final class T3NativeControlsModule: Module {
       Self.saveToMediaLibrary(url: url, mimeType: mimeType, name: name, promise: promise)
     }
 
+    AsyncFunction("setBackgroundWork") { (busy: Bool) in
+      T3BackgroundGraceSubscriber.setBusy(busy)
+    }.runOnQueue(.main)
+
     AsyncFunction("hasInstalledWidget") { (kind: String, promise: Promise) in
       WidgetCenter.shared.getCurrentConfigurations { result in
         switch result {
@@ -194,6 +262,33 @@ public final class T3NativeControlsModule: Module {
           promise.resolve(true)
         }
       }
+    }
+  }
+
+  private static func sharedItem(_ service: String) -> [String: Any] {
+    [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrAccessGroup as String:
+        Bundle.main.object(forInfoDictionaryKey: "ClankerGroup") as? String ?? "",
+      kSecAttrService as String: service,
+      kSecAttrSynchronizable as String: true,
+    ]
+  }
+
+  /// When each device last changed its item, for every kind.
+  private static func sharedItemVersions() -> [String: [String: Date]] {
+    var query = sharedItem("").merging([
+      kSecMatchLimit as String: kSecMatchLimitAll,
+      kSecReturnAttributes as String: true,
+    ]) { $1 }
+    query[kSecAttrService as String] = nil
+    var found: CFTypeRef?
+    SecItemCopyMatching(query as CFDictionary, &found)
+    return (found as? [[String: Any]] ?? []).reduce(into: [:]) {
+      guard let service = $1[kSecAttrService as String] as? String,
+        let account = $1[kSecAttrAccount as String] as? String
+      else { return }
+      $0[service, default: [:]][account] = $1[kSecAttrModificationDate as String] as? Date
     }
   }
 

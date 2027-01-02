@@ -46,6 +46,17 @@ function withAssetFiles(config) {
 function withAssetWiring(config) {
   return withXcodeProject(config, (cfg) => {
     addWidgetAssetCatalog(cfg.modResults, { targetName: TARGET_NAME });
+    // expo-widgets sets -Onone even for the extension's Release build.
+    const project = cfg.modResults;
+    const target = project.pbxTargetByName(TARGET_NAME);
+    const objects = project.hash.project.objects;
+    const list = objects.XCConfigurationList[target.buildConfigurationList];
+    for (const { value } of list.buildConfigurations) {
+      const configuration = objects.XCBuildConfiguration[value];
+      if (configuration.name === "Release") {
+        configuration.buildSettings.SWIFT_OPTIMIZATION_LEVEL = '"-O"';
+      }
+    }
     return cfg;
   });
 }

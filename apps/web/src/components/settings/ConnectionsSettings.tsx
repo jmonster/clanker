@@ -156,7 +156,7 @@ import {
   type PairingLinkSharing,
 } from "./AccessClientsSettings";
 import {
-  CloudLinkRow,
+  CloudLinkSettings,
   CloudRemoteEnvironmentRows,
   LocalEnvironmentMcpUrlRow,
   SavedBackendListRow,
@@ -1323,34 +1323,19 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
             ) : canManageLocalBackend ? (
               renderDisabledNetworkAccessRow()
             ) : null}
-            {canReadRelay || canManageRelay ? (
-              <CloudLinkRow
-                environmentId={accessEnvironmentId}
-                canReadRelay={canReadRelay}
-                canManageRelay={canManageRelay}
-                connectDeviceApproval={
-                  accessServerConfig?.settings.requireConnectDeviceApproval === undefined
-                    ? null
-                    : {
-                        required: accessServerConfig.settings.requireConnectDeviceApproval,
-                        canManage: canWriteAccess,
-                      }
-                }
-              />
-            ) : null}
             {isPrimaryAccess && accessEnvironment ? (
               <LocalEnvironmentMcpUrlRow entry={accessEnvironment.entry} />
             ) : null}
             {accessServerConfig?.environment.capabilities.previewTunnelSetting ? (
               <SettingsRow
                 title={searchableSetting("preview-tunnel").title}
-                description={gt`Lets other devices open this machine's local servers: browser tabs loaded on the device, Open on this device, and port forwarding. Off: browser tabs stream from this machine.`}
+                description={gt`Open this machine's localhost pages and ports from your phone or another computer. Off: browser tabs stream from this machine.`}
                 managed={previewTunnelDenial}
                 control={
                   <Switch
                     checked={allowsPreviewTunnel(accessServerConfig)}
                     disabled={!canWriteAccess}
-                    aria-label={gt`Allow the preview tunnel`}
+                    aria-label={gt`Open local servers on other devices`}
                     onCheckedChange={(enabled) =>
                       void updateAccessSettings({ enablePreviewTunnel: enabled })
                     }
@@ -1379,6 +1364,21 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
             <PrivateConnectionSettings
               environmentId={accessEnvironmentId}
               canWrite={canWriteAccess}
+            />
+          ) : null}
+          {canReadRelay || canManageRelay ? (
+            <CloudLinkSettings
+              environmentId={accessEnvironmentId}
+              canReadRelay={canReadRelay}
+              canManageRelay={canManageRelay}
+              connectDeviceApproval={
+                accessServerConfig?.settings.requireConnectDeviceApproval === undefined
+                  ? null
+                  : {
+                      required: accessServerConfig.settings.requireConnectDeviceApproval,
+                      canManage: canWriteAccess,
+                    }
+              }
             />
           ) : null}
           <AlertDialog

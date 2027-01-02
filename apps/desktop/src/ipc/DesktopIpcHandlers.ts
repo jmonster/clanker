@@ -26,9 +26,15 @@ import {
   setTailscaleServeEnabled,
 } from "./methods/serverExposure.ts";
 import {
+  getPrivateConnectionPasses,
+  getSharedSettings,
+  shareSettings,
+} from "./methods/clankerShared.ts";
+import {
   getPrivateConnectionPorts,
   joinPrivateConnection,
   removePrivateConnection,
+  updatePrivateConnection,
 } from "./methods/privateConnection.ts";
 import {
   bootstrapSshBearerSession,
@@ -165,6 +171,10 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handleSync(getPrivateConnectionPorts);
   yield* ipc.handle(joinPrivateConnection);
   yield* ipc.handle(removePrivateConnection);
+  yield* ipc.handle(updatePrivateConnection);
+  yield* ipc.handle(getPrivateConnectionPasses);
+  yield* ipc.handle(getSharedSettings);
+  yield* ipc.handle(shareSettings);
 
   yield* ipc.handle(discoverSshHosts);
   yield* ipc.handle(resolveSshHost);

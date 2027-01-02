@@ -57,6 +57,8 @@ import {
   RELAY_ISSUER_SECRET,
   RELAY_URL_SECRET,
 } from "../cloud/config.ts";
+import * as ClankerAlerts from "../clanker/ClankerAlerts.ts";
+import * as ClankerHelper from "../clanker/ClankerHelper.ts";
 import { EnvironmentSigningKey } from "../cloud/environmentKeys.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
@@ -499,6 +501,7 @@ export function resolveAgentAwarenessRelayActiveThreadIds(input: {
 }
 
 export interface AgentAwarenessSource {
+  readonly publishToPhones?: Effect.Success<typeof ClankerAlerts.makePublish>;
   readonly threads: Pick<
     ThreadManagement.ThreadManagementService["Service"],
     "getAgentAwarenessSnapshot" | "streamReactorEvents"
@@ -514,6 +517,7 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
   projects,
   clientLeases,
   holdPhoneAlerts,
+  publishToPhones,
 }: AgentAwarenessSource) {
   const secrets = yield* ServerSecretStore.ServerSecretStore;
   const serverEnvironment = yield* ServerEnvironment.ServerEnvironmentIdentity;
@@ -566,13 +570,11 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
     });
 
   const readSecretString = (name: string) =>
-    secrets
-      .get(name)
-      .pipe(
-        Effect.map((bytes) =>
-          Option.isSome(bytes) ? new TextDecoder().decode(bytes.value) : null,
-        ),
-      );
+    secrets.get(name).pipe(
+      Effect.map((bytes) => (Option.isSome(bytes) ? new TextDecoder().decode(bytes.value) : null)),
+      // Telling the phones itself, Clanker counts as linked and enabled without T3 Connect.
+      Effect.map((value) => (publishToPhones ? "true" : value)),
+    );
 
   const readRelayConfig = Effect.gen(function* () {
     const [url, issuer, environmentCredential] = yield* Effect.all(
@@ -741,6 +743,12 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
       readonly state: RelayAgentActivityState | null;
       readonly reason: string;
     }) {
+      if (publishToPhones) {
+        const runId = threadShell?.latestRunId;
+        const requestId = snapshot.waitRequestId;
+        const { state } = input;
+        return yield* publishToPhones({ environmentId, threadId, state, runId, requestId });
+      }
       if (cachedRelayClient === undefined) {
         cachedRelayClient = yield* makeRelayClient(relayConfig);
       }
@@ -1494,9 +1502,11 @@ export const make = Effect.gen(function* () {
   const projects = yield* ProjectService.ProjectService;
   const background = yield* BackgroundPolicy.BackgroundPolicy;
   const settings = yield* ServerSettings.ServerSettingsService;
+  const publishToPhones = yield* ClankerAlerts.makePublish;
   return yield* makeWithSource({
     threads,
     projects,
+    ...(publishToPhones === undefined ? {} : { publishToPhones }),
     clientLeases: Effect.map(background.snapshot, (snapshot) => snapshot.leases),
     holdPhoneAlerts: settings.getSettings.pipe(
       Effect.map((current) => current.holdPhoneAlertsAtComputer),
@@ -1505,4 +1515,6 @@ export const make = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effect(AgentAwarenessRelay, make);
+export const layer = Layer.effect(AgentAwarenessRelay, make).pipe(
+  Layer.provide(ClankerHelper.layer),
+);

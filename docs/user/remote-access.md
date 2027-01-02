@@ -28,7 +28,7 @@ No account required. Only use plain HTTP on a trusted network. **Keep pairing li
 
 1. On desktop enable **Settings → Sharing & access → Network access**, restart and create a one-time pairing link. On a CLI host use `t3 up --lan` or `t3 serve --lan` in the foreground, then `t3 pair`.
 2. On the phone add an environment and choose **Scan QR code** or paste the link, then connect. On a computer open the pairing URL. For plain HTTP use the direct URL since [app.t3.codes](https://app.t3.codes) needs HTTPS.
-3. After 30 days of inactivity, pair again. For a lost link, [revoke it and any unknown sessions](#manage-or-revoke-access) before making another.
+3. For a lost link, [revoke it and any unknown sessions](#manage-or-revoke-access) before making another.
 
 ### Pixel Brite Link
 
@@ -36,13 +36,16 @@ No account required. Only use plain HTTP on a trusted network. **Keep pairing li
 
 T3 Connect works differently. It sends your traffic through a Cloudflare tunnel, which encrypts it on each part of the way and decrypts it at Cloudflare in between.
 
-On the machine, turn on **Settings → Sharing & access → Allow Pixel Brite Link**. Then choose **Add device**. On the other device, open **Settings → Environments → Add environment** and scan the code or paste its link. The code works once, for a few minutes. The device stays connected until you remove it. If the machine is already listed, choose **Add route** in its environment instead. A computer needs the desktop app, because a browser can't use Pixel Brite Link.
+On the machine, turn on **Settings → Sharing & access → Allow Pixel Brite Link**. Macs, iPhones and iPads that run Clanker with the same Apple Account and iCloud Keychain then connect by themselves. Your Macs share these [settings](./project-settings.md#the-same-settings-on-all-your-devices), so one that turns it on, off or to other relays does so for all of them.
+
+For another device, or to reconnect a machine you removed, choose **Add device**. On the other device, open **Settings → Environments → Add environment** and scan the code or paste its link. The code works once, for a few minutes. The device stays connected until you remove it. If the machine is already listed, choose **Add route** in its environment instead. A computer needs the desktop app, because a browser can't use Pixel Brite Link.
 
 - **Relays**: Two devices on different networks need an introduction before they can connect directly. T3 Code starts with the [public relays](https://docs.iroh.computer/iroh-services/relays/public) of Iroh's makers, who offer them for development and hobby use. To use others, replace them with the addresses of [Iroh relays](https://github.com/n0-computer/iroh/tree/main/iroh-relay) that you run or trust. Without any, a device may connect only on the machine's own network.
 - **Send traffic through relays**: Some networks allow no direct path. A relay then carries the encrypted traffic, which it can't read. Turn this off to connect by a direct path only.
-- **Remove a device**: Choose **Remove** beside it under **Pixel Brite Link**. This disconnects it and ends its sign-in.
+- **Ask before a device joins**: When a device connects with your Apple Account, your other devices tell you and offer to remove it. With this on, it waits until you choose **Allow** on the machine or on a device that is already connected.
+- **Remove a device**: Choose **Remove** beside it under **Pixel Brite Link**. This disconnects it, ends its sign-in and turns on **Ask before a device joins**. Each Mac keeps its own list, so remove the device on every Mac it connected to. If you lost it, also remove it from your [Apple Account](https://account.apple.com). Until then it can read what your devices share in iCloud, such as API keys.
 
-Both computers need the `pixelbrite-link` program. Put it on the `PATH`, or give its location in `T3CODE_PIXELBRITE_LINK`.
+The machine needs the `pixelbrite-link` program, which Clanker includes. For any other server, put it on the server's `PATH`, or give its location in `T3CODE_PIXELBRITE_LINK`.
 
 ### Reach one machine several ways
 
@@ -70,7 +73,7 @@ Choose **Settings → Environments → Add environment → SSH** and enter a hos
 
 ## Browser on a remote environment
 
-On desktop use **Servers** or **Forwarded ports** in the command palette to forward a remote port to localhost. On mobile long-press a localhost link or choose **Open on this device**. Turning off **Settings → Sharing & access → Preview tunnel** on the host disables both. Streamed tabs still work.
+On desktop use **Servers** or **Forwarded ports** in the command palette to forward a remote port to localhost. On mobile long-press a localhost link or choose **Open on this device**. Turning off **Settings → Sharing & access → Open local servers on other devices** on the host disables both. Streamed tabs still work.
 
 ### Browser host setup
 

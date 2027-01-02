@@ -1775,7 +1775,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         ? gt`Open composer to compact and send`
         : gt`Send message`;
   const showMobilePendingAnswerActions =
-    isMobileViewport && !isComposerCollapsedMobile && activePendingProgress !== null;
+    isMobileViewport &&
+    !isComposerCollapsedMobile &&
+    activePendingProgress !== null &&
+    keys.length === 0;
 
   const setPrompt = (nextPrompt: string) => {
     setComposerDraftPrompt(composerDraftTarget, nextPrompt);
@@ -5597,6 +5600,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       compact
                       canOperateThread={canOperateThread}
                       pendingAction={pendingPrimaryAction}
+                      voiceInputActive={voiceInputActive}
                       isRunning={false}
                       canInterrupt={false}
                       isSendBusy={isSendBusy}
@@ -5607,7 +5611,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       preserveComposerFocusOnPointerDown
                       onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
                       onInterrupt={handleInterruptPrimaryActionStable}
-                    />
+                    >
+                      {!isChoiceOnlyPendingQuestion && speechControls}
+                    </ComposerPrimaryActions>
                   </div>
                 ) : null}
               </div>
@@ -5640,10 +5646,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 className={cn(
                   "flex min-w-0 flex-nowrap items-center overflow-visible px-2 pb-2",
                   pendingUserInputs.length > 0 && "pt-2",
-                  showMobilePendingAnswerActions &&
-                    keys.length === 0 &&
-                    speechInput.state.phase === "idle" &&
-                    "hidden sm:flex",
+                  showMobilePendingAnswerActions && "hidden sm:flex",
                 )}
               >
                 {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
@@ -5709,7 +5712,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     keepFullHistory={props.keepFullHistory}
                     onToggleKeepFullHistory={props.onToggleKeepFullHistory}
                   >
-                    {speechControls}
+                    {!showMobilePendingAnswerActions && speechControls}
                     <VoiceInputSetup
                       environmentId={speechInput.transcriptionEnvironmentId}
                       open={speechInput.setup.open}

@@ -211,7 +211,6 @@
   "3b7695a8c8d2065b": "Options de l’onglet du navigateur",
   "3551bb2834c95a71": "l’environnement",
   "b55a46e7bc8068f6": [["environment"], " ne partage pas son localhost"],
-  "82bcca755b3375da": "Le tunnel d’aperçu y est désactivé, ses serveurs locaux ne s’ouvrent donc que dans le navigateur diffusé.",
   "02149a5e94cf92b9": "Cet appareil ne peut pas ouvrir les pages localhost",
   "01e9eeba94f16e47": [["reason"], " Tu peux toujours utiliser le navigateur diffusé pour cet onglet."],
   "dfeb121b3d5b58c6": ["Mettez à jour T3 Code sur ", ["environment"]],
@@ -8607,5 +8606,17 @@
   "00e8746cfe4a11b9": "Affiche le contexte du chat et vos limites sous forme d’anneaux à côté du chat plutôt que sur l’onglet Utilisation.",
   "fd5d01373de449d1": "anneaux d’utilisation",
   "4ba59d313d036d4a": "fenêtre de contexte",
-  "000eb0d8ff801e9b": "Contexte"
+  "000eb0d8ff801e9b": "Contexte",
+  "99f491e8b97261e5": [["device"], " veut se connecter à ", ["environment"]],
+  "1c97b3d8c8480558": "Il utilise votre compte Apple. Autorisez-le uniquement s’il est à vous et que vous êtes en train de le configurer.",
+  "05425a159dd17a57": [["device"], " s’est connecté à ", ["environment"]],
+  "8dc9d1d19d827a9f": "Il utilise votre compte Apple. Si vous ne le reconnaissez pas, supprimez-le ici et de votre compte Apple.",
+  "bef242d18d0f656c": "C’est le mien",
+  "0b20b7d09f0ba52a": "Impossible de modifier Pixel Brite Link",
+  "dec1f3dccd4df42d": "Activez « Ouvrir les serveurs locaux sur d’autres appareils » dans ses réglages, ou utilisez le navigateur diffusé.",
+  "031e5f4c8dbe8420": "Activez Pixel Brite Link dans les paramètres sur votre Mac. Cet appareil se connecte ensuite tout seul.",
+  "169fddc1780b0492": "iCloud",
+  "ba693faa2f289433": "Synchroniser les réglages avec iCloud",
+  "1a9a204f940a5f6b": "Garde les réglages de cet appareil identiques à ceux de vos autres Mac, iPhone et iPad. Désactivez cette option pour que cet appareil ait les siens. Lorsque vous la réactivez, les réglages de vos autres appareils les remplacent.",
+  "6a8eb002d70c2a5f": "Modèle par défaut"
 }

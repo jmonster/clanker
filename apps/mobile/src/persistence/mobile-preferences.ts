@@ -176,6 +176,8 @@ export interface Preferences {
   readonly mathRenderingEnabled?: boolean;
   /** Unset means on: crash reports are sent unless the user turns them off. */
   readonly crashReportsEnabled?: boolean;
+  /** Unset means on: this device has the same settings as the user's others. */
+  readonly iCloudSync?: boolean;
   /** Unset means on: connection traces are sent unless the user turns them off. */
   readonly connectionTracesEnabled?: boolean;
   readonly connectOnboardingOptOutAccounts?: ReadonlyArray<string>;
@@ -314,6 +316,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     usageRingsEnabled?: boolean;
     mathRenderingEnabled?: boolean;
     crashReportsEnabled?: boolean;
+    iCloudSync?: boolean;
     connectionTracesEnabled?: boolean;
     connectOnboardingOptOutAccounts?: ReadonlyArray<string>;
     collapsedProjectGroups?: readonly string[];
@@ -446,6 +449,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.usageRingsEnabled = parsed.usageRingsEnabled;
   if (typeof parsed.mathRenderingEnabled === "boolean")
     preferences.mathRenderingEnabled = parsed.mathRenderingEnabled;
+  if (typeof parsed.iCloudSync === "boolean") preferences.iCloudSync = parsed.iCloudSync;
   if (typeof parsed.crashReportsEnabled === "boolean") {
     preferences.crashReportsEnabled = parsed.crashReportsEnabled;
   }

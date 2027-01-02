@@ -231,6 +231,7 @@ export function ComposerSurface(props: {
         animatedShapeStyle,
         {
           overflow: "hidden",
+          flexShrink: props.style.flexShrink,
         },
       ]}
     >

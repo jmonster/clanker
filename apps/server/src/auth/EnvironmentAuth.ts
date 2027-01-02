@@ -98,9 +98,9 @@ const MCP_CLIENT_SESSION_TTL = Duration.days(30);
 const PEER_LINK_RENEWAL_STEP = Duration.days(1);
 
 // A device pairing with its DPoP key renews the session itself, so the token can be short and
-// the device stays signed in while used. One idle for the whole window pairs again.
+// the device stays signed in until someone removes it, however long it goes unused.
 const RENEWABLE_ACCESS_TOKEN_TTL = Duration.hours(1);
-const RENEWABLE_SESSION_WINDOW = Duration.days(30);
+const RENEWABLE_SESSION_WINDOW = Duration.days(36_500);
 const PAIRING_LINK_SUBJECT = "one-time-token";
 /** Pairs one device by Pixel Brite Link. Its sessions end with the device's admission. */
 export const PRIVATE_DEVICE_SUBJECT_PREFIX = "private-connection:";

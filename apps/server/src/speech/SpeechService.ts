@@ -42,6 +42,7 @@ import {
   type SpeechModel,
 } from "./model.ts";
 import { listNativeSpeechGpuDevices, loadNativeSpeechModel } from "./native.ts";
+import { loadSpeechModel } from "./neural.ts";
 import { nativeSpeechLanguage } from "./nativeLanguage.ts";
 import { SILERO_VAD } from "./silero.ts";
 import { isSpeechPlatformSupported } from "./platform.ts";
@@ -175,7 +176,7 @@ export const NativeSpeechRuntime = Context.Reference<{
   readonly listNativeSpeechGpuDevices: typeof listNativeSpeechGpuDevices;
 }>("t3/speech/NativeSpeechRuntime", {
   defaultValue: () => ({
-    loadNativeSpeechModel,
+    loadNativeSpeechModel: loadSpeechModel,
     listNativeSpeechGpuDevices,
   }),
 });

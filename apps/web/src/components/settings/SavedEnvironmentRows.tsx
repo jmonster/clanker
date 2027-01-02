@@ -34,7 +34,7 @@ import type { MessageResolver } from "../../i18n/messages";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { cn } from "../../lib/utils";
-import { SettingsRow } from "./settingsLayout";
+import { SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 import { EnvironmentIconMenu } from "./EnvironmentIconPicker";
 import { EnvironmentRoutesList } from "./EnvironmentRoutesList";
@@ -59,6 +59,7 @@ import {
   supportsDesktopAppUpdate,
 } from "~/versionSkew";
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
+import { useRelaysAgentActivity } from "~/cloud/useRelaysAgentActivity";
 import { useT3ConnectTurnOn } from "~/cloud/useT3ConnectTurnOn";
 import { accessSettingTarget, tunnelOffQuestion } from "@t3tools/client-runtime/access-settings";
 import { requestConfirmDialog } from "~/confirmDialog";
@@ -603,7 +604,7 @@ function CloudLinkSwitch({
   const gt = useGT();
   const control = (
     <Switch
-      aria-label={ariaLabel ?? gt`Enable T3 Connect`}
+      aria-label={ariaLabel ?? gt`Allow T3 Connect`}
       checked={checked}
       disabled={disabled}
       {...(onCheckedChange ? { onCheckedChange } : {})}
@@ -619,8 +620,14 @@ function CloudLinkSwitch({
   );
 }
 
-/** Tunnel meter, plus the upgrade prompt after the relay refuses a tunnel at the cap. */
-function T3ConnectTunnelUsage({ tunnelLimit }: { readonly tunnelLimit: number | null }) {
+/** Tunnel meter while Connect is on, plus the upgrade prompt after the relay refuses a tunnel at the cap. */
+function T3ConnectTunnelUsage({
+  active,
+  tunnelLimit,
+}: {
+  readonly active: boolean;
+  readonly tunnelLimit: number | null;
+}) {
   const usage = useManagedTunnelUsage();
   const accountPage = useT3ConnectAccountPage();
   const openAccountPage = accountPage.open;
@@ -636,27 +643,26 @@ function T3ConnectTunnelUsage({ tunnelLimit }: { readonly tunnelLimit: number | 
     tunnelLimit !== null &&
     !(usedAtRefusal !== null && usage.used !== null && usage.used < usedAtRefusal) &&
     !(usage.limit !== null && usage.limit > tunnelLimit);
-  const meter =
-    usage.used !== null && usage.limit !== null ? (
-      <TunnelUsageMeter
-        used={usage.used}
-        limit={usage.limit}
-        action={
-          // At the cap the alert below carries the same actions.
-          !openAccountPage || showLimitAlert ? null : usage.upgrade ? (
-            <InlineButton onClick={() => openAccountPage("t3-chat")}>
-              <T>Get more tunnels</T>
-            </InlineButton>
-          ) : usage.used >= usage.limit ? (
-            <InlineButton onClick={() => openAccountPage("t3-connect")}>
-              <T>Manage tunnels</T>
-            </InlineButton>
-          ) : null
-        }
-      />
-    ) : usage.loading ? (
-      <TunnelUsageMeterSkeleton />
-    ) : null;
+  const meter = !active ? null : usage.used !== null && usage.limit !== null ? (
+    <TunnelUsageMeter
+      used={usage.used}
+      limit={usage.limit}
+      action={
+        // At the cap the alert below carries the same actions.
+        !openAccountPage || showLimitAlert ? null : usage.upgrade ? (
+          <InlineButton onClick={() => openAccountPage("t3-chat")}>
+            <T>Get more</T>
+          </InlineButton>
+        ) : usage.used >= usage.limit ? (
+          <InlineButton onClick={() => openAccountPage("t3-connect")}>
+            <T>Manage</T>
+          </InlineButton>
+        ) : null
+      }
+    />
+  ) : usage.loading ? (
+    <TunnelUsageMeterSkeleton />
+  ) : null;
   return (
     <>
       {meter || showLimitAlert ? (
@@ -695,13 +701,15 @@ function ConfiguredCloudLinkRow({
     linkRevoked,
     managedTunnelActive,
     managedTunnelOutOfSync,
-    publishAgentActivity,
+    publishAgentActivity: publishPreference,
     holdWebhooksWhileOffline,
     operationError,
     tunnelLimit,
     needsRelayConfiguration,
     reconcileCloudState,
   } = useCloudLinkController(environmentId);
+  const relaysAgentActivity = useRelaysAgentActivity(environmentId);
+  const publishAgentActivity = relaysAgentActivity && publishPreference;
   const { openAuthPrompt } = useT3ConnectAuthPrompt();
   // The server unlinks and refuses relay changes under such a policy; unlinking stays possible.
   const messages = useMessages();
@@ -857,12 +865,12 @@ function ConfiguredCloudLinkRow({
     <>
       {showSwitch ? (
         <SettingsRow
-          title={setting("t3-connect").title}
+          title={gt`Allow T3 Connect`}
           description={
             connectDenial !== undefined && !managedTunnelActive
               ? connectDenial
               : signedOut
-                ? gt`Sign in to make this environment available to your other devices through T3 Connect.`
+                ? undefined
                 : linkRevoked
                   ? gt`This environment was removed from T3 Connect. Turn it on to link it again.`
                   : managedTunnelActive
@@ -873,7 +881,7 @@ function ConfiguredCloudLinkRow({
                         : gt`T3 Connect is on. Reachability has not been checked yet.`
                     : managedTunnelOutOfSync
                       ? gt`T3 Connect is out of sync. This environment is linked only to publish agent activity, so other devices cannot connect. Turn T3 Connect on to repair it.`
-                      : gt`Make this environment available to your other devices through T3 Connect.`
+                      : undefined
           }
           status={operationError ?? cloudLinkState.error ?? reachabilityStatus}
           managed={managedTunnelActive ? undefined : connectDenial}
@@ -902,21 +910,21 @@ function ConfiguredCloudLinkRow({
           }
         >
           {signedOut || connectDenial !== undefined ? null : (
-            <T3ConnectTunnelUsage tunnelLimit={tunnelLimit} />
+            <T3ConnectTunnelUsage active={managedTunnelActive} tunnelLimit={tunnelLimit} />
           )}
         </SettingsRow>
       ) : linkRevoked ? (
         <SettingsRow
-          title={setting("t3-connect").title}
+          title={gt`Allow T3 Connect`}
           description={gt`This environment was removed from T3 Connect. Run \`t3 connect link\` on the host to link it again.`}
         />
       ) : (
         <SettingsRow
-          title={setting("t3-connect").title}
+          title={gt`Allow T3 Connect`}
           description={gt`Run \`t3 connect link\` on the host, then restart T3 Code there.`}
         />
       )}
-      {signedOut && showSwitch ? null : (
+      {!relaysAgentActivity || (signedOut && showSwitch) ? null : (
         <SettingsRow
           title={setting("publish-agent-activity").title}
           description={
@@ -988,7 +996,7 @@ export interface ConnectDeviceApprovalControl {
   readonly canManage: boolean;
 }
 
-export function CloudLinkRow({
+export function CloudLinkSettings({
   environmentId,
   canReadRelay,
   canManageRelay,
@@ -1000,21 +1008,26 @@ export function CloudLinkRow({
   readonly connectDeviceApproval: ConnectDeviceApprovalControl | null;
 }) {
   const gt = useGT();
+  const section = useSearchableSetting()("t3-connect");
   if (!hasCloudPublicConfig()) return null;
-  if (!canReadRelay) {
-    return (
-      <SettingsRow
-        title={gt`T3 Connect`}
-        description={gt`To edit these settings, pair this connection with both View relay and Manage relay permissions.`}
-      />
-    );
-  }
   return (
-    <ConfiguredCloudLinkRow
-      environmentId={environmentId}
-      canManageRelay={canManageRelay}
-      connectDeviceApproval={connectDeviceApproval}
-    />
+    <SettingsSection
+      {...section}
+      description={gt`Reach this machine through T3's servers and Cloudflare. Requires a T3 account.`}
+    >
+      {canReadRelay ? (
+        <ConfiguredCloudLinkRow
+          environmentId={environmentId}
+          canManageRelay={canManageRelay}
+          connectDeviceApproval={connectDeviceApproval}
+        />
+      ) : (
+        <SettingsRow
+          title={gt`Allow T3 Connect`}
+          description={gt`To edit these settings, pair this connection with both View relay and Manage relay permissions.`}
+        />
+      )}
+    </SettingsSection>
   );
 }
 

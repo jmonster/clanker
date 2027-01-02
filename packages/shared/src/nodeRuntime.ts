@@ -55,9 +55,12 @@ export const selfInvocationArgs = (
 export const resolveNodeExecutable = Effect.fn("nodeRuntime.resolveNodeExecutable")(function* (
   feature: typeof NodeRuntimeFeature.Type,
   environment?: NodeJS.ProcessEnv,
+  options?: { readonly allowElectron?: boolean },
 ) {
   const executablePath = yield* HostProcess.ExecutablePath;
-  if (!(yield* HostProcess.IsExecutable)) return executablePath;
+  const standaloneApp = yield* HostProcess.IsExecutable;
+  const needsNodeOnPath = options?.allowElectron === false && (yield* HostProcess.IsElectron);
+  if (!standaloneApp && !needsNodeOnPath) return executablePath;
 
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;

@@ -22,6 +22,11 @@ public final class PixelBriteLinkModule: Module {
     AsyncFunction("remove") { (port: Int) in
       Links.shared.remove(port)
     }
+
+    // Tells every link a computer's present relays. The links to other computers ignore them.
+    AsyncFunction("update") { (invitation: String) in
+      Links.shared.update(invitation)
+    }
   }
 }
 
@@ -105,6 +110,10 @@ private final class Links {
     }
   }
 
+  func update(_ invitation: String) {
+    queue.async { [self] in running.forEach { pixelbrite_link_update($0, invitation) } }
+  }
+
   private func start(_ json: String, port: Int) {
     let link = Link(port: port)
     var error: UnsafeMutablePointer<CChar>?
@@ -148,7 +157,8 @@ private final class Links {
 private enum Keychain {
   private static let service: [String: Any] = [
     kSecClass as String: kSecClassGenericPassword,
-    kSecAttrService as String: "pixelbrite-link",
+    // The links that phones already have are under this name.
+    kSecAttrService as String: "pixelbrite-loopback",
   ]
 
   static func all() -> [(port: Int, json: String)] {

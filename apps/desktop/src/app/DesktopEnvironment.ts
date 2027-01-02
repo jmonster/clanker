@@ -199,7 +199,12 @@ const make = Effect.fn("desktop.environment.make")(function* (
     appPath: input.appPath,
     resourcesPath,
     homeDirectory,
-    appDataDirectory,
+    appDataDirectory:
+      input.platform === "darwin" &&
+      input.isPackaged &&
+      baseDir === path.join(homeDirectory, ".clanker")
+        ? baseDir
+        : appDataDirectory,
     userDataDirectoryOverride: isDevelopment
       ? Option.getOrUndefined(config.userDataDirectoryOverride)
       : undefined,

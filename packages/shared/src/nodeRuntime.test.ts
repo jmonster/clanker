@@ -69,6 +69,23 @@ describe("Node runtime selection", () => {
     ),
   );
 
+  it.effect("finds Node on PATH when the feature needs a runtime other than Electron", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const nodePath = yield* resolveNodeExecutable(
+        "Local device support",
+        { PATH: path.dirname(process.execPath) },
+        { allowElectron: false },
+      );
+      expect(nodePath).toBe(process.execPath);
+    }).pipe(
+      Effect.provideService(HostProcess.ExecutablePath, "/Applications/Clanker.app/Clanker"),
+      Effect.provideService(HostProcess.IsExecutable, false),
+      Effect.provideService(HostProcess.IsElectron, true),
+      Effect.provide(NodeServices.layer),
+    ),
+  );
+
   it.effect.skipIf(!symlinksSupported)("preserves the node alias used by runtime launchers", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

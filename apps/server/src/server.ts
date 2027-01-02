@@ -127,6 +127,7 @@ import * as HandoffGit from "./peer/handoff/HandoffGit.ts";
 import * as HandoffImport from "./peer/handoff/HandoffImport.ts";
 import * as ThreadHandoff from "./peer/handoff/ThreadHandoff.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
+import * as SettingsSync from "./clanker/SettingsSync.ts";
 import * as PrivateConnection from "./privateConnection/PrivateConnection.ts";
 import * as PeerMcpClient from "./peer/PeerMcpClient.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
@@ -1132,7 +1133,7 @@ const layerMakeRoutes = Layer.mergeAll(
   // Links to other environments, shared by clients (WebSocket) and agents (/mcp).
   Layer.provide(
     Layer.mergeAll(
-      PrivateConnection.layer,
+      SettingsSync.layer.pipe(Layer.provideMerge(PrivateConnection.layer)),
       PeerForwarding.layer,
       PeerThreadRelay.layer,
       PeerClientPairing.layer,

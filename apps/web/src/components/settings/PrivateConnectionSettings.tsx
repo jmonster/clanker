@@ -16,6 +16,7 @@ import { useState } from "react";
 import { requestConfirmDialog } from "~/confirmDialog";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { useClientSettings } from "~/hooks/useSettings";
+import { ensureLocalApi } from "~/localApi";
 import { privateConnection } from "~/state/privateConnection";
 import { useEnvironmentQuery } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -58,6 +59,7 @@ export function PrivateConnectionSettings({
   const configure = useAtomCommand(privateConnection.configure, "configure private connection");
   const invite = useAtomCommand(privateConnection.invite, "invite private device");
   const remove = useAtomCommand(privateConnection.remove, "remove private device");
+  const answer = useAtomCommand(privateConnection.answer, "answer private device");
   const [busy, setBusy] = useState(false);
   const [invited, setInvited] = useState<{
     readonly invitation: PrivateConnectionInvitation;
@@ -111,10 +113,27 @@ export function PrivateConnectionSettings({
   };
   const removeDevice = async (device: PrivateConnectionDevice) => {
     const confirmed = await (requestConfirmDialog(
-      gt`Remove ${{ device: device.name }}? It is signed out and disconnected until you add it again.`,
+      state.iCloudPairing
+        ? gt`Remove ${{ device: device.name }}? It is signed out and disconnected. From then on, a device on your iCloud account waits until you allow it.`
+        : gt`Remove ${{ device: device.name }}? It is signed out and disconnected until you add it again.`,
       { variant: "destructive" },
     ) ?? Promise.resolve(false));
-    if (confirmed) await run(remove({ environmentId, input: { deviceId: device.id } }));
+    if (!confirmed) return;
+    const removed = await run(remove({ environmentId, input: { deviceId: device.id } }));
+    if (!removed || !state.iCloudPairing) return;
+    toastManager.add(
+      stackedThreadToast({
+        type: "info",
+        title: gt`${{ device: device.name }} is removed`,
+        description: gt`Lost or stolen? Remove it from your Apple Account too. Until then it can read what your devices share in iCloud, such as API keys.`,
+        timeout: 0,
+        actionProps: {
+          children: gt`Open Apple Account`,
+          onClick: () => void ensureLocalApi().shell.openExternal("https://account.apple.com"),
+        },
+        data: { hideCopyButton: true },
+      }),
+    );
   };
 
   return (
@@ -145,6 +164,13 @@ export function PrivateConnectionSettings({
     >
       <SettingsRow
         title={gt`Allow Pixel Brite Link`}
+        description={
+          !state.iCloudPairing
+            ? undefined
+            : state.approval
+              ? gt`Macs, iPhones and iPads on the same iCloud account ask to connect. Other devices need a code.`
+              : gt`Macs, iPhones and iPads on the same iCloud account connect automatically. Other devices need a code.`
+        }
         status={
           state.problem === "not_installed"
             ? gt`This machine doesn't have the pixelbrite-link program.`
@@ -161,6 +187,20 @@ export function PrivateConnectionSettings({
           />
         }
       />
+      {state.iCloudPairing ? (
+        <SettingsRow
+          title={gt`Ask before a device joins`}
+          description={gt`A new device on your iCloud account waits until you allow it on this machine or a device that is already connected. This turns on when you remove a device.`}
+          control={
+            <Switch
+              checked={state.approval === true}
+              disabled={!canWrite || busy}
+              aria-label={gt`Ask before a device joins`}
+              onCheckedChange={(approval) => void change({ approval })}
+            />
+          }
+        />
+      ) : null}
       <SettingsRow
         title={gt`Relays`}
         description={gt`Iroh relays, one address per line. They introduce your devices to this machine from other networks, so that they can connect directly. Without one, a device may connect only on this machine's network. T3 Code starts with the public relays of Iroh's makers.`}
@@ -196,6 +236,14 @@ export function PrivateConnectionSettings({
           }
         />
       ) : null}
+      {state.waiting?.map(({ id, name }) => (
+        <WaitingRow
+          key={id}
+          name={name}
+          disabled={!canWrite || busy}
+          onAnswer={(allow) => void run(answer({ environmentId, input: { deviceId: id, allow } }))}
+        />
+      ))}
       {state.devices.map((device) => (
         <DeviceRow
           key={device.id}
@@ -213,6 +261,37 @@ export function PrivateConnectionSettings({
         onClose={() => setInvited(null)}
       />
     </SettingsSection>
+  );
+}
+
+function WaitingRow({
+  name,
+  disabled,
+  onAnswer,
+}: {
+  readonly name: string;
+  readonly disabled: boolean;
+  readonly onAnswer: (allow: boolean) => void;
+}) {
+  return (
+    <div className={ITEM_ROW_CLASSNAME}>
+      <div className={ITEM_ROW_INNER_CLASSNAME}>
+        <div className="min-w-0 flex-1 space-y-1">
+          <h3 className="text-sm font-medium text-foreground" dir={textDirection(name)}>
+            {name}
+          </h3>
+          <p className="text-xs text-muted-foreground">
+            <T>Waits for you to allow it</T>
+          </p>
+        </div>
+        <Button size="xs" variant="outline" disabled={disabled} onClick={() => onAnswer(false)}>
+          <T>Don't allow</T>
+        </Button>
+        <Button size="xs" disabled={disabled} onClick={() => onAnswer(true)}>
+          <T>Allow</T>
+        </Button>
+      </div>
+    </div>
   );
 }
 

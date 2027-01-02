@@ -32,3 +32,13 @@ export const removePrivateConnection = makeIpcMethod({
     yield* connection.remove(port);
   }),
 });
+
+export const updatePrivateConnection = makeIpcMethod({
+  channel: IpcChannels.UPDATE_PRIVATE_CONNECTION_CHANNEL,
+  payload: Schema.String,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.privateConnection.update")(function* (invitation) {
+    const connection = yield* DesktopPrivateConnection.DesktopPrivateConnection;
+    yield* connection.update(invitation);
+  }),
+});

@@ -211,7 +211,6 @@
   "3b7695a8c8d2065b": "Alternativ för webbläsarflik",
   "3551bb2834c95a71": "miljön",
   "b55a46e7bc8068f6": [["environment"], " delar inte sin localhost"],
-  "82bcca755b3375da": "Förhandsgranskningstunneln är avstängd där, så dess lokala servrar öppnas bara i den strömmade webbläsaren.",
   "02149a5e94cf92b9": "Den här enheten kan inte öppna localhost-sidor",
   "01e9eeba94f16e47": [["reason"], " Du kan fortfarande använda den strömmade webbläsaren för den här fliken."],
   "dfeb121b3d5b58c6": ["Uppdatera T3 Code på ", ["environment"]],
@@ -8353,5 +8352,17 @@
   "00e8746cfe4a11b9": "Visa chattens kontext och dina gränser som ringar bredvid chatten i stället för på fliken Användning.",
   "fd5d01373de449d1": "användningsringar",
   "4ba59d313d036d4a": "kontextfönster",
-  "000eb0d8ff801e9b": "Kontext"
+  "000eb0d8ff801e9b": "Kontext",
+  "99f491e8b97261e5": [["device"], " vill ansluta till ", ["environment"]],
+  "1c97b3d8c8480558": "Enheten använder ditt Apple-konto. Tillåt den bara om den är din och du håller på att ställa in den nu.",
+  "05425a159dd17a57": [["device"], " har anslutit till ", ["environment"]],
+  "8dc9d1d19d827a9f": "Enheten använder ditt Apple-konto. Om du inte känner igen den, ta bort den här och från ditt Apple-konto.",
+  "bef242d18d0f656c": "Den är min",
+  "0b20b7d09f0ba52a": "Det gick inte att ändra Pixel Brite Link",
+  "dec1f3dccd4df42d": "Slå på ”Öppna lokala servrar på andra enheter” i dess inställningar eller använd den strömmade webbläsaren.",
+  "031e5f4c8dbe8420": "Slå på Pixel Brite Link i inställningarna på din Mac. Sedan ansluter den här enheten av sig själv.",
+  "169fddc1780b0492": "iCloud",
+  "ba693faa2f289433": "Synkronisera inställningar med iCloud",
+  "1a9a204f940a5f6b": "Håller inställningarna på den här enheten likadana som på dina andra Mac-datorer, iPhones och iPads. Stäng av för att låta enheten ha egna. När du slår på det igen ersätts de av inställningarna från dina andra enheter.",
+  "6a8eb002d70c2a5f": "Standardmodell"
 }

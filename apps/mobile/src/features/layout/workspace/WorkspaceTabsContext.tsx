@@ -20,6 +20,16 @@ import {
   type WorkspaceTabsState,
 } from "./workspace-tabs-state";
 
+export const OWN_KEYBOARD = {
+  keyboardDismissMode: "on-drag",
+  keyboardShouldPersistTaps: "handled",
+} as const;
+/** The keyboard types into the page beside the list, so the list doesn't dismiss it. */
+export const PAGE_KEYBOARD = {
+  keyboardDismissMode: "none",
+  keyboardShouldPersistTaps: "always",
+} as const;
+
 // The context carries no tab state, so its value survives tab switches. Every mounted tab reads it,
 // and a value that changed per switch re-rendered all of them, hidden ones included.
 export const WorkspaceTabsContext = createContext<{
@@ -27,6 +37,8 @@ export const WorkspaceTabsContext = createContext<{
   readonly dispatch: Dispatch<WorkspaceTabsAction>;
   readonly isTabActive: (tab: WorkspaceTab) => boolean;
   readonly bottomClearance: number;
+  /** How the lists treat the keyboard. */
+  readonly listKeyboard: typeof OWN_KEYBOARD | typeof PAGE_KEYBOARD;
   readonly settingsOpen: boolean;
   readonly getScrollOffset: (tab: WorkspaceSearchTab) => number;
   readonly recordScrollOffset: (tab: WorkspaceSearchTab, offset: number) => void;
@@ -121,6 +133,7 @@ export function WorkspaceTabsProvider(props: {
     dispatch,
     isTabActive: (tab: WorkspaceTab) => registry.get(model.resolved).selectedTab === tab,
     bottomClearance: 0,
+    listKeyboard: OWN_KEYBOARD,
     settingsOpen: props.settingsOpen ?? false,
     getScrollOffset: model.getScrollOffset,
     recordScrollOffset: model.recordScrollOffset,

@@ -1,6 +1,7 @@
 import { installPermissionUpdateNotice } from "./features/connection/permissionUpdateNotice";
 import { installComposerAttachmentUploads } from "./state/composer-attachment-uploads";
 import { installThreadOutboxDelivery } from "./state/threadOutboxDelivery";
+import { installICloudAlerts } from "./features/agent-awareness/iCloudAlerts";
 import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
 import { requireNativeModule } from "expo";
@@ -25,8 +26,10 @@ import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { ProjectChipIconRasterizer } from "./native/ProjectChipIconImages";
 import { ThreadArrangementHost } from "./features/threads/ThreadArrangementSheet";
+import { FeltPaper } from "./components/FeltPaper";
 import * as Dialog from "./components/ui/Dialog";
 import { useAuth } from "@clerk/expo";
+import { observeBackgroundWork } from "@t3tools/client-runtime/connection";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { subscribeMovedThreadDrafts } from "@t3tools/client-runtime/state/peerLinks";
 import { environmentCatalog } from "./connection/catalog";
@@ -111,6 +114,7 @@ import { useMobileNavigationTheme } from "./lib/useMobileNavigationTheme";
 import { installUiRuntimeMemoryWarningGc } from "./lib/useUiRuntimeMemoryWarningGc";
 import { SubscriptionUsageCoordinator } from "./widgets/SubscriptionUsageCoordinator";
 import { ConnectDeviceApprovalCoordinator } from "./features/connection/ConnectDeviceApprovalCoordinator";
+import { PrivateDeviceCoordinator } from "./features/connection/PrivateDeviceCoordinator";
 import { installSubscriptionUsageRefresh } from "./widgets/useSubscriptionUsage";
 import { GlobalVoiceInputControl } from "./features/voice-input/GlobalVoiceInputControl";
 import {
@@ -176,6 +180,7 @@ function getAppStateFromPath(path: string, options: Parameters<typeof getStateFr
 const appLinking = {
   prefixes: [
     Linking.createURL("/"),
+    "clanker://",
     "t3code://",
     "t3code-dev://",
     "t3code-preview://",
@@ -275,9 +280,18 @@ function installForegroundReturns(): () => void {
   return () => subscription.remove();
 }
 
+function installBackgroundWork() {
+  if (Platform.OS !== "ios") return () => {};
+  const controls = requireNativeModule<{ setBackgroundWork(busy: boolean): Promise<void> }>(
+    "T3NativeControls",
+  );
+  return observeBackgroundWork((busy) => void controls.setBackgroundWork(busy));
+}
+
 const appServiceDisposers = [
   installUiRuntimeMemoryWarningGc(),
   installForegroundReturns(),
+  installBackgroundWork(),
   subscribeComposerDraftModelReconciliation({
     registry: appAtomRegistry,
     threadShellAtom: environmentThreadShells.threadShellAtom,
@@ -299,6 +313,7 @@ const appServiceDisposers = [
   installPermissionUpdateNotice(),
   installThreadOutboxDelivery(),
   installIdleThreadPages(),
+  installICloudAlerts(),
   installComposerAttachmentUploads(),
   startIncomingShareInbox(),
   installAgentNotificationNavigation(linkToAppPath),
@@ -455,6 +470,7 @@ function AppContent() {
       <QuickActionsLanguage />
       <SubscriptionUsageCoordinator />
       <ConnectDeviceApprovalCoordinator />
+      <PrivateDeviceCoordinator />
       <GestureHandlerRootView
         className="flex-1"
         style={
@@ -490,6 +506,7 @@ function AppContent() {
           </SafeAreaProvider>
         </KeyboardProvider>
       </GestureHandlerRootView>
+      <FeltPaper />
     </>
   );
 }

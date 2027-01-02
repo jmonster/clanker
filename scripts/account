@@ -1,0 +1,7 @@
+# Source this in the checkout: it exports the settings in scripts/lib/clankerAccount.ts.
+settings=$(node --input-type=module -e '
+  import { clankerAccount } from "./scripts/lib/clankerAccount.ts";
+  for (const [name, value] of Object.entries(clankerAccount)) console.log(name + "=" + value);
+')
+while IFS= read -r setting; do export "${setting?}"; done <<< "$settings"
+unset settings setting

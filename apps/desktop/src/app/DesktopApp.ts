@@ -36,6 +36,7 @@ import * as DesktopObservability from "./DesktopObservability.ts";
 import * as DesktopPreReadyPlatform from "./DesktopPreReadyPlatform.ts";
 import * as DesktopShutdown from "./DesktopShutdown.ts";
 import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
+import * as ClankerShared from "../ipc/methods/clankerShared.ts";
 import * as DesktopPrivateConnection from "../privateConnection/DesktopPrivateConnection.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopShellEnvironment from "../shell/DesktopShellEnvironment.ts";
@@ -467,6 +468,7 @@ const startup = Effect.gen(function* () {
   yield* updates.configure;
   yield* (yield* DesktopPrivateConnection.DesktopPrivateConnection).start;
   yield* DesktopRemoteUpdates.listen;
+  yield* ClankerShared.listen;
   yield* DesktopStartupRecovery.listen;
   // Resolve the saved frontend alongside the backend so the first window usually loads it.
   const frontendStarted = yield* Effect.forkScoped(

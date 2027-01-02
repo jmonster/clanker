@@ -16,7 +16,7 @@ interface IosNativeControlsWidgetModule {
   readonly hasInstalledWidget?: (kind: string) => Promise<boolean>;
 }
 
-async function checkSubscriptionUsageWidgetInstalled(): Promise<boolean> {
+export async function checkWidgetInstalled(name: string): Promise<boolean> {
   // Load expo lazily so Node/Vitest unit suites importing useSubscriptionUsage do not evaluate Expo's RN setup.
   let requireOptionalNativeModule: (<T = unknown>(moduleName: string) => T | null) | undefined;
   try {
@@ -40,21 +40,19 @@ async function checkSubscriptionUsageWidgetInstalled(): Promise<boolean> {
     platform: Platform.OS,
     ...(hasAndroidCheck && androidModule !== null
       ? {
-          checkAndroid: () =>
-            androidModule.hasInstalledWidget?.(SUBSCRIPTION_USAGE_WIDGET_NAME) ?? true,
+          checkAndroid: () => androidModule.hasInstalledWidget?.(name) ?? true,
         }
       : {}),
     ...(hasIosCheck && iosModule !== null
       ? {
-          checkIos: () =>
-            iosModule.hasInstalledWidget?.(SUBSCRIPTION_USAGE_WIDGET_NAME) ?? Promise.resolve(true),
+          checkIos: () => iosModule.hasInstalledWidget?.(name) ?? Promise.resolve(true),
         }
       : {}),
   });
 }
 
-export const subscriptionUsageWidgetPresence = createWidgetPresenceTracker(
-  checkSubscriptionUsageWidgetInstalled,
+export const subscriptionUsageWidgetPresence = createWidgetPresenceTracker(() =>
+  checkWidgetInstalled(SUBSCRIPTION_USAGE_WIDGET_NAME),
 );
 
 export function useSubscriptionUsageWidgetInstalled(): boolean {

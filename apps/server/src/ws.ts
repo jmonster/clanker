@@ -4399,11 +4399,14 @@ const layerWsRpc = (
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
               Effect.andThen(peerLinkRequests.answer(input)),
             ),
-          [WS_METHODS.privateConnectionSubscribe]: () => privateConnection.state,
+          [WS_METHODS.privateConnectionSubscribe]: () =>
+            privateConnection.stateFor(currentSession.subject),
           [WS_METHODS.privateConnectionConfigure]: (input) => privateConnection.configure(input),
           [WS_METHODS.privateConnectionInvite]: () => privateConnection.invite,
           [WS_METHODS.privateConnectionRemove]: ({ deviceId }) =>
             privateConnection.remove(deviceId),
+          [WS_METHODS.privateConnectionAnswer]: ({ deviceId, allow }) =>
+            privateConnection.answer(deviceId, allow),
           [WS_METHODS.toolsAgentMcpServers]: () => agentMcpServers.list,
           [WS_METHODS.toolsList]: Effect.fnUntraced(function* (input) {
             const thread =

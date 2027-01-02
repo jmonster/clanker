@@ -346,8 +346,8 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
   const clearProjectOverrides = () => {
     if (
       writeInFlight.current ||
-      !targets.every((target) =>
-        readEnvironmentScope(target.environment.environmentId, AuthSettingsWriteScope),
+      !targets.every(({ environment }) =>
+        readEnvironmentScope(environment.environmentId, AuthSettingsWriteScope),
       )
     )
       return;
@@ -355,7 +355,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
     const plan = (current: typeof targets) =>
       planMobileScopedSettingsClear(current, PAGE_PROJECT_KEYS[props.page]);
     void runWrites(plan, () => {
-      // Resending a draft over these pre-clear targets would undo the clear.
+      // A draft queued against the old overrides would undo this edit.
       queuedPatch.current?.settle(false);
       queuedPatch.current = null;
     });

@@ -19,6 +19,7 @@ import {
   getThreadListRowAppearance,
 } from "./thread-list-row-appearance";
 import { RowPressable } from "../../components/ui/RowPressable";
+import { VirtualizedRow } from "../../native/VirtualizedRow";
 import { ThreadJumpHintBadge } from "../keyboard/ThreadJumpHintBadge";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -1398,7 +1399,7 @@ export const ThreadListPendingRow = memo(function ThreadListPendingRow(props: {
         />
       ) : null}
       {/* Wrapped so the hint lands on the task, below any section divider. */}
-      <View>
+      <VirtualizedRow>
         <ThreadSwipeable
           dormant={dormant}
           threadKey={pendingTask.key}
@@ -1462,7 +1463,7 @@ export const ThreadListPendingRow = memo(function ThreadListPendingRow(props: {
           )}
         </ThreadSwipeable>
         {props.jumpHint ? <ThreadJumpHintBadge label={props.jumpHint} /> : null}
-      </View>
+      </VirtualizedRow>
     </>
   );
 }, rowPropsEqual);
@@ -2884,7 +2885,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     );
   };
   return (
-    <View collapsable={false} onTouchStart={refreshSnoozeMinute}>
+    <VirtualizedRow collapsable={false} onTouchStart={refreshSnoozeMinute}>
       {customSnoozeOpen && (
         <CustomSnoozeSheet onClose={() => setCustomSnoozeOpen(false)} onSnooze={handleSnooze} />
       )}
@@ -2916,7 +2917,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
           {withMenu}
         </ThreadSwipeable>
       )}
-    </View>
+    </VirtualizedRow>
   );
 }, rowPropsEqual);
 

@@ -1888,6 +1888,7 @@ const make = Effect.gen(function* () {
           libraryPath,
           backend: definition.cpuOnly ? "cpu" : runtime.backend,
           modelPath: paths.modelPath,
+          ...(definition.id === "kokoro-82m" && { kokoroLanguages: definition.languages }),
           env: {
             ...(paths.espeakPath && {
               AUDIOCPP_ESPEAK_DATA: paths.espeakPath,

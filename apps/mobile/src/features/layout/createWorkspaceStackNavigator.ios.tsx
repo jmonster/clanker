@@ -20,7 +20,7 @@ import {
   type NativeStackNavigatorProps,
   type NativeStackTypeBag,
 } from "@react-navigation/native-stack";
-import { Fragment, use, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { use, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { withKnownPullRequestSummary } from "../../state/use-thread-pr";
 import {
   currentWorkspaceSelections,
@@ -52,6 +52,7 @@ import { useAdaptiveWorkspaceLayout, useWorkspacePaneState } from "./AdaptiveWor
 import { WorkspacePaneDivider } from "./workspace-pane-divider";
 import { WorkspaceEmptyDetail } from "./WorkspaceEmptyDetail";
 import { NativeColumnContent as ColumnContent } from "../../native/NativeColumnContent.ios";
+import { NativeScrollEdgeEffectsContext } from "../../native/NativeScrollViewMarker";
 import {
   modalEnvelopeOptions,
   useSheetEnvelopes,
@@ -176,7 +177,9 @@ function ColumnScreen(props: {
             >
               <NativePrimaryColumnContext value={primaryColumn}>
                 {/* The Settings slot swaps pages here; its column keeps its measured insets. */}
-                <Fragment key={key}>{descriptor.render()}</Fragment>
+                <NativeScrollEdgeEffectsContext key={key} value={options.scrollEdgeEffects}>
+                  {descriptor.render()}
+                </NativeScrollEdgeEffectsContext>
               </NativePrimaryColumnContext>
             </ColumnContent>
             {props.footer}

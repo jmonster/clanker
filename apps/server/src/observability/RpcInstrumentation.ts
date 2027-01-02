@@ -90,6 +90,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.privateConnectionConfigure]: "privateConnection",
   [WS_METHODS.privateConnectionInvite]: "privateConnection",
   [WS_METHODS.privateConnectionRemove]: "privateConnection",
+  [WS_METHODS.privateConnectionAnswer]: "privateConnection",
   [WS_METHODS.serverGetSettings]: "server",
   [WS_METHODS.threadHandoffOptions]: "threadHandoff",
   [WS_METHODS.threadHandoffStart]: "threadHandoff",

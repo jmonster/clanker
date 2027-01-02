@@ -9,3 +9,5 @@ packages/issue-tracker-linear/schema/** linguist-generated
 apps/server/schema/** linguist-generated
 **/*.graphql.ts linguist-generated
 packages/shared/src/htmlRender/assets.generated.ts linguist-generated
+# Unified diffs use a single space for blank context lines.
+patches/*.patch whitespace=-blank-at-eol

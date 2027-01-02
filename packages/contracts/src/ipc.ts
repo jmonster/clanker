@@ -1216,7 +1216,20 @@ export interface DesktopBridge {
     /** Joins another machine. `welcome` pairs this app with its server, at `port`. */
     join: (invitation: string) => Promise<{ readonly port: number; readonly welcome: string }>;
     remove: (port: number) => Promise<void>;
+    /** Tells every link a machine's present relays. The links to other machines ignore them. */
+    update: (invitation: string) => Promise<void>;
   };
+  /** The passes of the user's other Macs, each a `PrivateConnectionPass` as JSON. */
+  getPrivateConnectionPasses?: () => Promise<readonly string[]>;
+  /** Each device's copy of the app's settings, from iCloud Keychain. Null where there is none. */
+  getSharedSettings?: () => Promise<{
+    readonly device: string;
+    readonly enabled: boolean;
+    readonly copies: readonly string[];
+  } | null>;
+  shareSettings?: (copy: string) => Promise<void>;
+  /** Tells of each kind of item that iCloud Keychain brings a change to. */
+  onSharedItemsChange?: (listener: (kind: string) => void) => () => void;
   discoverSshHosts: () => Promise<readonly DesktopDiscoveredSshHost[]>;
   resolveSshHost: (alias: string) => Promise<DesktopSshEnvironmentTarget>;
   requestSnapShotPermissions: (includeAccessibility: boolean) => Promise<void>;

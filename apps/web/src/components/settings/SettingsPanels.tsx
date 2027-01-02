@@ -105,6 +105,7 @@ import { DraftInput } from "../ui/draft-input";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
+import { ICloudSyncSettings } from "./ICloudSyncSettings";
 import { PhoneAlertHoldSetting } from "./PhoneAlertHoldSetting";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -1340,6 +1341,7 @@ export function GeneralSettingsPanel() {
       <SettingsSection id="privacy" title={gt`Privacy & telemetry`}>
         <TelemetrySettings />
       </SettingsSection>
+      <ICloudSyncSettings />
     </SettingsPageContainer>
   );
 }

@@ -14,6 +14,7 @@ import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/prefer
 import { useAtomCommand } from "../../state/use-atom-command";
 import { ListChoiceRow as SettingsChoiceRow } from "../../components/ui/ListChoiceRow";
 import { SettingsSection } from "./components/SettingsSection";
+import { ICloudSyncSettings } from "./ICloudSyncSettings";
 import { LanguageSettingsSection } from "./SettingsLanguageRouteScreen";
 import { NewThreadSettingsSection, SidebarSettings } from "./ThreadSettingsSections";
 
@@ -77,6 +78,7 @@ export function SettingsProjectGroupingRouteScreen() {
         </SettingsSection>
         <SidebarSettings />
         <NewThreadSettingsSection />
+        <ICloudSyncSettings />
       </ScrollView>
     </SettingsScreen>
   );

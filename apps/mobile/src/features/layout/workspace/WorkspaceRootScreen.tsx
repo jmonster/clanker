@@ -7,9 +7,10 @@ import { WorkspaceSettingsList } from "../../settings/SettingsRouteScreen";
 import { WorkspaceSectionToolbar, useSectionHeaderCompose } from "./WorkspaceSectionToolbar";
 import { Toolbar } from "../../../components/ui/Toolbar";
 import { useNavigation } from "@react-navigation/native";
+import { requireNativeView } from "expo";
 import { useGT, useMessages } from "gt-react-native";
 import { use } from "react";
-import { View, useWindowDimensions } from "react-native";
+import { View, useWindowDimensions, type ViewProps } from "react-native";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CompactBrandTitle } from "../../../components/CompactBrandTitle";
@@ -32,6 +33,8 @@ import { useAdaptiveWorkspaceLayout } from "../AdaptiveWorkspaceLayout";
 import { PullRequestsScreen } from "../../pull-requests/PullRequestsScreen";
 import { IssuesScreen } from "../../issues/IssuesScreen";
 import {
+  OWN_KEYBOARD,
+  PAGE_KEYBOARD,
   WorkspaceTabsContext,
   WorkspaceTabsProvider,
   useWorkspaceTabControls,
@@ -56,6 +59,12 @@ import { holdLaunchSplashForHomeRows } from "../../home/home-launch-splash";
 const TAB_TITLES = WORKSPACE_TAB_LABELS;
 // The iOS splash shows art and fades out, so it waits until Home has drawn something to fade into.
 const releaseLaunchSplash = holdLaunchSplashForHomeRows();
+const NativePressGuard = requireNativeView<ViewProps>("T3NativeControls", "PressGuard");
+/**
+ * How far above the keyboard the unfolded Duo's sidebar ignores presses, but not scrolling. A
+ * missed top-row key lands there, and opening a chat would dismiss the keyboard.
+ */
+const KEYBOARD_GUARD_HEIGHT = 40;
 
 function WorkspaceRootTitle(props: {
   readonly columnWidth: number;
@@ -127,12 +136,21 @@ function WorkspaceRootContent() {
     />
   );
   const tab = state.tabs[settingsOpen ? "settings" : state.selectedTab];
+  // The keyboard types into the page beside the sidebar, unless the sidebar's own search has it.
+  // A sidebar that floats over the page was opened to pick from, so all of it stays live.
+  const keyboardGuarded =
+    deviceType === "duo-unfolded" &&
+    layout.variant === "expanded" &&
+    sidebarNavigation &&
+    keyboardHeight > 0 &&
+    tab.searchMode !== "active";
+  const guardedHeight = keyboardHeight + (keyboardGuarded ? KEYBOARD_GUARD_HEIGHT : 0);
   const bottomClearance =
     layout.variant === "medium" && !workspaceUsesColumns(state.selectedTab)
       ? workspaceDockBottomClearance({ bottomInset: insets.bottom, keyboardHeight })
       : isDuoDevice(deviceType)
         ? // The column's safe area holds the Duo's search toolbar, but not the sidebar's own tab bar.
-          Math.max(insets.bottom + (sidebarPicker ? 64 : 0), keyboardHeight) + 16
+          Math.max(insets.bottom + (sidebarPicker ? 64 : 0), guardedHeight) + 16
         : compactTabs || deviceType === "pad"
           ? workspaceDockBottomClearance({ bottomInset: insets.bottom, keyboardHeight })
           : Math.max(insets.bottom, keyboardHeight) +
@@ -152,7 +170,11 @@ function WorkspaceRootContent() {
         separateBackground
       />
     ) : undefined;
-  const context = { ...controls, bottomClearance };
+  const context = {
+    ...controls,
+    bottomClearance,
+    listKeyboard: keyboardGuarded ? PAGE_KEYBOARD : OWN_KEYBOARD,
+  };
 
   return (
     <WorkspaceTabsContext value={context}>
@@ -211,6 +233,11 @@ function WorkspaceRootContent() {
             />
           )}
         </SafeAreaInsetsContext>
+        {keyboardGuarded ? (
+          <NativePressGuard
+            style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: guardedHeight }}
+          />
+        ) : null}
         {deviceType !== "pad" && deviceType !== "phone" && sidebarPicker ? (
           <WorkspaceTabDock placement="column" />
         ) : null}

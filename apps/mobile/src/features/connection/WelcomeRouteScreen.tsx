@@ -18,6 +18,7 @@ import { useControlTheme } from "../../components/ui/useControlTheme";
 import { releaseLaunchSplashForWelcome } from "../../lib/launch-splash";
 import { resetRootStack } from "../../lib/root-stack-reset";
 import { rootNavigationRef, whenRootNavigationReady } from "../../lib/rootNavigation";
+import { usesICloud } from "../../lib/sharedKeychain";
 import { environmentCatalog } from "../../connection/catalog";
 import { accountSheetPresentedAtom, openAccount } from "../layout/account-presentation";
 
@@ -43,7 +44,8 @@ export function WelcomeRouteScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<ReactNavigation.RootParamList>>();
   const insets = useSafeAreaInsets();
   const signIn = gt`Sign in to ${{ product: "T3 Connect" }}`;
-  const pair = gt`Connect locally instead`;
+  const withoutAccount = usesICloud();
+  const pair = withoutAccount ? gt`Pair with a QR code or address` : gt`Connect locally instead`;
   const focused = useIsFocused();
   const accountPresented = useAtomValue(accountSheetPresentedAtom);
   const colors = palettes[useControlTheme().colorScheme];
@@ -123,28 +125,32 @@ export function WelcomeRouteScreen() {
             className="mt-3 max-w-[246px] text-center"
             style={{ fontSize: 17, lineHeight: 24, color: colors.muted }}
           >
-            {gt`Sign in once to connect to all your computers.`}
+            {withoutAccount
+              ? gt`Turn on Pixel Brite Link in Settings on your Mac. This device then connects by itself.`
+              : gt`Sign in once to connect to all your computers.`}
           </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={signIn}
-            onPress={openAccount}
-            className="mt-9 min-h-[54px] w-full flex-row items-center justify-center gap-2.5 rounded-[18px] px-4 py-3 active:opacity-75"
-            style={{ backgroundColor: colors.foreground }}
-          >
-            <Text
-              className="shrink text-center font-t3-bold"
-              style={{ fontSize: 17, color: colors.background }}
+          {withoutAccount ? null : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={signIn}
+              onPress={openAccount}
+              className="mt-9 min-h-[54px] w-full flex-row items-center justify-center gap-2.5 rounded-[18px] px-4 py-3 active:opacity-75"
+              style={{ backgroundColor: colors.foreground }}
             >
-              {signIn}
-            </Text>
-            <SymbolView
-              name="arrow.right"
-              size={17}
-              weight="semibold"
-              tintColor={colors.background}
-            />
-          </Pressable>
+              <Text
+                className="shrink text-center font-t3-bold"
+                style={{ fontSize: 17, color: colors.background }}
+              >
+                {signIn}
+              </Text>
+              <SymbolView
+                name="arrow.right"
+                size={17}
+                weight="semibold"
+                tintColor={colors.background}
+              />
+            </Pressable>
+          )}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={pair}

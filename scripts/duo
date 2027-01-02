@@ -1,0 +1,87 @@
+#!/bin/bash
+# Build Clanker with its JS bundle embedded and install it on Johnny's Duo,
+# or on another provisioned iPhone named by CLANKER_DEVICE (a UDID).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source scripts/account
+cache=$CLANKER_CACHE device=$CLANKER_DEVICE team=$CLANKER_TEAM bundle=$CLANKER_ID
+launch() {
+  xcrun devicectl device process launch --device "$device" "$bundle"
+}
+if [[ "${1:-}" == --launch ]]; then launch; exit; fi
+export TMPDIR="$cache/tmp/"
+mkdir -p "$cache" "$TMPDIR"
+export PNPM_CONFIG_FETCH_RETRIES=0
+export CI=1 EXPO_NO_TELEMETRY=1 EXPO_NO_GIT_STATUS=1 EXPO_NO_TYPESCRIPT_SETUP=1
+export APP_VARIANT=production CLANKER_DUO=1 T3CODE_MOBILE_UPDATES_ENABLED=0
+export COCOAPODS_DISABLE_STATS=true NODE_ENV=production
+export NODE_BINARY="$(command -v node)"
+build_release() {
+  if [[ ! -x apps/mobile/node_modules/.bin/expo || pnpm-lock.yaml -nt "$cache/dependencies" ]]; then
+    NODE_ENV=development pnpm --filter '@t3tools/mobile...' install --frozen-lockfile
+    touch "$cache/dependencies"
+  fi
+  local link="$cache/pixelbrite-link"
+  mkdir -p "$link"
+  CARGO_TARGET_DIR="$(dirname "$cache")/pixelbrite-link" ../pixelbrite-link/scripts/apple "$link"
+  cd apps/mobile
+  ln -sfn "$link/PixelBriteLink.xcframework" modules/pixelbrite-link/ios/PixelBriteLink.xcframework
+  if [[ ! -f "$cache/native" || ! -f ios/Clanker.xcworkspace/contents.xcworkspacedata || app.config.ts -nt "$cache/native" || ../../.env -nt "$cache/native" || "$cache/dependencies" -nt "$cache/native" || -n "$(find plugins modules assets/splash assets/widget ../../assets/clanker -type f -newer "$cache/native" -print -quit)" ]]; then
+    node_modules/.bin/expo prebuild --platform ios --no-install
+    (cd ios && pod install)
+    touch "$cache/native"
+  fi
+  # Xcode needs Apple access only when creating or renewing the explicit push profile.
+  local signing=()
+  if [[ "${1:-}" == --provision ]]; then
+    signing=(-allowProvisioningUpdates)
+    # Without a key, Xcode uses the account that it is signed in to.
+    if [[ -n "${APPSTORE_CONNECT_API_KEY_PATH:-}" ]]; then
+      signing+=(-authenticationKeyPath "$APPSTORE_CONNECT_API_KEY_PATH"
+        -authenticationKeyID "${APPSTORE_CONNECT_API_KEY_ID:?}"
+        -authenticationKeyIssuerID "${APPSTORE_CONNECT_API_ISSUER_ID:?}")
+    fi
+  fi
+  xcodebuild -workspace ios/Clanker.xcworkspace -scheme Clanker -configuration Release \
+    -destination 'generic/platform=iOS' -derivedDataPath "$cache/DerivedData" \
+    DEVELOPMENT_TEAM="$team" CODE_SIGN_STYLE=Automatic \
+    ${signing[@]+"${signing[@]}"} -quiet build
+}
+
+case "${1:-}" in
+  ""|--provision) build_release "${1:-}" ;;
+  --install-built) ;; # Resume an interrupted install of the already signed Release.
+  *) echo "Usage: scripts/duo [--provision|--install-built|--launch]" >&2; exit 64 ;;
+esac
+app="$cache/DerivedData/Build/Products/Release-iphoneos/Clanker.app"
+test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = "$bundle"
+test -s "$app/main.jsbundle"
+codesign --verify --deep --strict "$app"
+widget="$app/PlugIns/ExpoWidgetsTarget.appex"
+test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$widget/Info.plist")" = "$bundle.widgets"
+for target in "$app" "$widget"; do
+  codesign -d --entitlements :- "$target" 2>/dev/null | python3 -c '
+import plistlib, sys
+if sys.argv[1] not in plistlib.loads(sys.stdin.buffer.read()).get("com.apple.security.application-groups", []):
+    sys.exit("Missing Clanker widget app group")
+' "group.$bundle"
+done
+for key in NSSupportsLiveActivities ExpoWidgets_EnablePushNotifications; do
+  test "$(plutil -extract "$key" raw "$app/Info.plist")" = true
+done
+codesign -dv --verbose=4 "$app" 2>&1 | grep -Fx "TeamIdentifier=$team"
+codesign -d --entitlements :- "$app" 2>/dev/null | python3 -c '
+import plistlib, sys
+e = plistlib.loads(sys.stdin.buffer.read())
+if e.get("aps-environment") != "development" or sys.argv[1] not in e.get("keychain-access-groups", []):
+    sys.exit("Clanker needs sandbox push and the shared Keychain group")
+' "$team.$bundle.bell"
+security cms -D -i "$app/embedded.mobileprovision" | python3 -c '
+import plistlib, sys
+profile = plistlib.loads(sys.stdin.buffer.read())
+if sys.argv[1] not in profile.get("ProvisionedDevices", []):
+    sys.exit("Profile does not cover " + sys.argv[1])
+print("Profile expires", profile["ExpirationDate"], "UTC")
+' "$device"
+xcrun devicectl device install app --device "$device" "$app"
+launch

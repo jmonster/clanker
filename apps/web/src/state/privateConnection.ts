@@ -24,4 +24,8 @@ export const privateConnection = {
     label: "environment-data:private-connection:remove",
     tag: WS_METHODS.privateConnectionRemove,
   }),
+  answer: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:private-connection:answer",
+    tag: WS_METHODS.privateConnectionAnswer,
+  }),
 };

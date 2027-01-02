@@ -4,6 +4,18 @@ Use the Settings filter to select a machine or project. **All environments** cha
 
 In **Settings → Projects** pin, archive or restore a project (under **Organize** on mobile). Connect every machine with that project first. Archiving keeps threads, files and settings.
 
+## The same settings on all your devices
+
+Clanker keeps your settings in iCloud Keychain, where only your own devices can read them. Your Macs and iPhones follow the same ones, and there is nothing to turn on. A device that was off takes the changes when it's back online.
+
+To let a device have settings of its own, turn off **Settings → General → Sync settings with iCloud** on it. It still connects to your other devices. When you turn this on again, the settings of your other devices replace the ones it had.
+
+- **Macs** share agents, API keys, keyboard shortcuts, themes you made and Pixel Brite Link, including whether it's on, its relays and whether it asks before a device joins.
+- **Phones** share how the app looks and behaves. Settings that phones and Macs both have, such as the theme and the language, are the same on both.
+- **A new device** takes the settings that your others have.
+- **If two devices change the same setting**, the later change wins.
+- **Each device keeps** its name, icon, folders, microphones and sign-ins, and a Mac keeps the settings of its own projects.
+
 ## Worktree settings
 
 In **Settings → Worktrees**, choose branch naming, submodule depth and the location for new worktrees. If a folder inside another repo can't start a worktree, add the repo root or initialize and commit a separate repo there.

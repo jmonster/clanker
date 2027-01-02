@@ -346,8 +346,7 @@ export function PullRequestsScreen(
             Math.max(0, event.nativeEvent.contentOffset.y + contentTopInset),
           );
         }}
-        keyboardDismissMode="on-drag"
-        keyboardShouldPersistTaps="handled"
+        {...workspace.listKeyboard}
         renderItem={renderPullRequest}
         // Lifted above the rows so an iOS filter menu's dismissal morph is not covered.
         ListHeaderComponentStyle={{ zIndex: 1 }}

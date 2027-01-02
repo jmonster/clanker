@@ -30,7 +30,7 @@ export interface ModelSettingTarget {
 }
 
 /** How a model setting reads while no model is chosen. */
-export const UNSET_MODEL_LABELS: Readonly<Record<ModelSettingKey, string | Msg>> = {
+const UNSET_MODEL_LABELS: Readonly<Record<ModelSettingKey, string | Msg>> = {
   defaultModelSelection: msg("Automatic"),
   fallbackModelSelection: msg({ context: "no fallback model" })`None`,
   textGenerationModelSelection: msg("Automatic"),
@@ -42,6 +42,46 @@ export const UNSET_MODEL_LABELS: Readonly<Record<ModelSettingKey, string | Msg>>
  */
 export const unsetModelSetting = (key: ModelSettingKey): ModelSelection | null =>
   DEFAULT_SERVER_SETTINGS[key];
+
+export function modelSettingInherits(target: ModelSettingTarget, key: ModelSettingKey): boolean {
+  return (
+    key === "defaultModelSelection" &&
+    target.projectId !== null &&
+    target.settings.projectSettingsOverrides[target.projectId]?.defaultModelSelection === undefined
+  );
+}
+
+export type ModelSettingChoice = {
+  readonly id: "inherit" | "unset";
+  readonly label: string;
+  readonly selected: boolean;
+};
+
+export function modelSettingChoices(
+  input: {
+    readonly setting: ModelSettingKey;
+    readonly inherited: boolean;
+    readonly unset: boolean;
+    readonly canInherit: boolean;
+  },
+  resolve: M,
+): ReadonlyArray<ModelSettingChoice> {
+  const unsetChoice: ModelSettingChoice = {
+    id: "unset",
+    label: resolve(UNSET_MODEL_LABELS[input.setting]),
+    selected: input.unset && !input.inherited,
+  };
+  return input.canInherit
+    ? [
+        {
+          id: "inherit",
+          label: resolve(msg({ context: "use the inherited value" })`Inherit`),
+          selected: input.inherited,
+        },
+        unsetChoice,
+      ]
+    : [unsetChoice];
+}
 
 const findProvider = (
   providers: ReadonlyArray<ServerProvider> | null,
@@ -75,23 +115,37 @@ export function describeModelSetting(
 ): {
   /** Null when the targets differ or no model is chosen. */
   readonly selection: ModelSelection | null;
+  readonly inherited: boolean;
   readonly unset: boolean;
   readonly value: string;
   readonly note: string | null;
 } {
   const first = targets[0];
   const saved = first?.settings[key] ?? null;
-  const mixed = targets.some((target) => !Equal.equals(target.settings[key], saved));
+  const firstInherits = first !== undefined && modelSettingInherits(first, key);
+  const inherited = firstInherits && targets.every((target) => modelSettingInherits(target, key));
+  const mixed = targets.some(
+    (target) =>
+      !Equal.equals(target.settings[key], saved) ||
+      modelSettingInherits(target, key) !== firstInherits,
+  );
   if (first === undefined || mixed) {
     return {
       selection: null,
+      inherited,
       unset: false,
       value: resolve(msg({ context: "values differ across targets" })`Mixed`),
       note: null,
     };
   }
   if (saved === null || Equal.equals(saved, unsetModelSetting(key))) {
-    return { selection: null, unset: true, value: resolve(UNSET_MODEL_LABELS[key]), note: null };
+    return {
+      selection: null,
+      inherited,
+      unset: true,
+      value: resolve(UNSET_MODEL_LABELS[key]),
+      note: null,
+    };
   }
   const notes = targets.flatMap((target) => {
     const note = savedModelNote(target, key, saved.instanceId, resolve);
@@ -100,6 +154,7 @@ export function describeModelSetting(
   const noted = notes[0];
   return {
     selection: saved,
+    inherited,
     unset: false,
     value:
       findModel(findProvider(first.providers, saved.instanceId), saved.model)?.name ?? saved.model,
@@ -109,6 +164,44 @@ export function describeModelSetting(
         : notes.length === targets.length
           ? noted.note
           : `${noted.label}: ${noted.note}`,
+  };
+}
+
+type ModelSettingOption = { readonly key: string; readonly selection: ModelSelection };
+
+/** A single picker catalog, with the checkouts that actually offered each row. */
+export function modelSettingCatalog<
+  Target extends ModelSettingTarget,
+  Option extends ModelSettingOption,
+>(targets: ReadonlyArray<Target>, optionsFor: (target: Target) => ReadonlyArray<Option>) {
+  const entries = new Map<
+    string,
+    { option: Option; driver: ServerProvider["driver"]; targets: Target[] }
+  >();
+  for (const target of targets) {
+    for (const option of optionsFor(target)) {
+      const provider = findProvider(target.providers, option.selection.instanceId);
+      if (provider === undefined || provider.availability === "unavailable") continue;
+      const entry = entries.get(option.key);
+      if (entry === undefined)
+        entries.set(option.key, { option, driver: provider.driver, targets: [target] });
+      else if (entry.driver === provider.driver) entry.targets.push(target);
+    }
+  }
+  return {
+    options: Array.from(entries.values(), ({ option }) => option),
+    offers: (
+      selection: ModelSelection,
+      { environmentId, projectId }: Pick<ModelSettingTarget, "environmentId" | "projectId">,
+    ) => {
+      const checkout = targets.find(
+        (target) => target.environmentId === environmentId && target.projectId === projectId,
+      );
+      if (checkout === undefined) return false;
+      const provider = findProvider(checkout.providers, selection.instanceId);
+      const model = findModel(provider, selection.model)?.slug ?? selection.model;
+      return entries.get(`${selection.instanceId}:${model}`)?.targets.includes(checkout) === true;
+    },
   };
 }
 

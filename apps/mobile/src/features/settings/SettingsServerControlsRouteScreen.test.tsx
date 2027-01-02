@@ -2,11 +2,12 @@ import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import type { ThreadSettingsPickerScreen } from "../threads/ThreadSettingsSheet";
 import type { WorktreeTexts } from "./useWorktreeTexts";
 
 const { Children, mocks } = vi.hoisted(() => ({
@@ -15,6 +16,8 @@ const { Children, mocks } = vi.hoisted(() => ({
     worktree: { texts: null as WorktreeTexts | null },
     selects: new Map<string, (id: string) => void>(),
     updateSettings: vi.fn(),
+    navigate: vi.fn(),
+    configsAtom: {},
     alert: vi.fn(),
     targets: [] as ReturnType<typeof environment>[],
     readOnly: new Set<string>(),
@@ -24,6 +27,7 @@ const { Children, mocks } = vi.hoisted(() => ({
 
 vi.mock("react-native", () => ({
   View: Children,
+  ScrollView: Children,
   Alert: { alert: mocks.alert },
   Pressable: ({
     children,
@@ -42,7 +46,8 @@ vi.mock("react-native", () => ({
   ),
 }));
 vi.mock("@effect/atom-react", () => ({
-  useAtomValue: () => AsyncResult.success({}),
+  useAtomValue: (atom: unknown) =>
+    atom === mocks.configsAtom ? serverConfigs() : AsyncResult.success({}),
   useAtomSet: () => () => {},
 }));
 vi.mock("../../state/preferences", () => ({
@@ -50,6 +55,37 @@ vi.mock("../../state/preferences", () => ({
   saveMobilePreferences: {},
 }));
 vi.mock("./components/AutoSettleDaysField", () => ({ AutoSettleDaysField: () => null }));
+vi.mock("../../components/ui/Sheet", () => ({ Sheet: Children }));
+vi.mock("../../components/ui/ListSection", () => ({ ListSection: Children }));
+vi.mock("../../components/ui/ListActionRow", () => ({ ListActionRow: () => null }));
+function serverConfigs() {
+  return new Map(
+    mocks.targets.map(({ environmentId }) => [
+      environmentId,
+      {
+        providers:
+          environmentId === "empty"
+            ? []
+            : [
+                {
+                  instanceId: "codex",
+                  driver: "codex",
+                  displayName: "Work",
+                  enabled: true,
+                  installed: true,
+                  auth: { status: "authenticated" },
+                  workspaceSnapshots: [],
+                  models: ["shared", environmentId === "local" ? "gpt-6" : "gpt-7"].map((slug) => ({
+                    slug,
+                    name: slug.toUpperCase(),
+                    capabilities: null,
+                  })),
+                },
+              ],
+      },
+    ]),
+  );
+}
 vi.mock("./components/IssueTrackerList", () => ({ IssueTrackerList: () => null }));
 vi.mock("./components/SourceControlAccounts", () => ({ ProjectAccountSection: () => null }));
 vi.mock("./components/VersionControlSection", () => ({ VersionControlSection: () => null }));
@@ -57,7 +93,9 @@ vi.mock("./components/SourceControlProviderList", () => ({
   SourceControlProviderList: () => null,
 }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
-vi.mock("@react-navigation/native", () => ({ useNavigation: () => ({}) }));
+vi.mock("@react-navigation/native", () => ({
+  useNavigation: () => ({ navigate: mocks.navigate }),
+}));
 vi.mock("../../state/session", () => ({
   readEnvironmentScope: () => true,
   useEnvironmentsWithScope: () =>
@@ -68,6 +106,7 @@ vi.mock("../../state/session", () => ({
     ),
 }));
 vi.mock("../../state/server", () => ({
+  environmentServerConfigsAtom: mocks.configsAtom,
   serverEnvironment: { updateSettings: {}, settingsValueAtom: () => null },
 }));
 vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: { get: () => null } }));
@@ -114,7 +153,10 @@ vi.mock("./components/SettingsSelectRow", () => ({ SettingsSelectRow: () => null
 vi.mock("./InstructionsSheet", () => ({ InstructionsSheet: () => null }));
 vi.mock("./components/DatabaseStorageNotice", () => ({ DatabaseStorageNotice: () => null }));
 vi.mock("./components/SettingsSection", () => ({ SettingsSection: Children }));
-vi.mock("../../components/ui/ListChoiceRow", () => ({ ListChoiceRow: () => null }));
+function pickerButton({ label, onPress }: { label: string; onPress: () => void }) {
+  return <button onClick={onPress}>{label}</button>;
+}
+vi.mock("../../components/ui/ListChoiceRow", () => ({ ListChoiceRow: pickerButton }));
 vi.mock("./components/SettingsSwitchRow", () => ({
   SettingsSwitchRow: ({
     label,
@@ -144,7 +186,29 @@ vi.mock("../../components/ui/ScopedSwitchRow", () => ({
     </button>
   ),
 }));
-vi.mock("./ModelSetting", () => ({ ModelSettingRow: () => null }));
+vi.mock("../../components/ui/ListRow", () => ({ ListRow: pickerButton }));
+vi.mock("../threads/ThreadSettingsSheet", () => ({
+  ThreadSettingsPickerScreen: (props: ComponentProps<typeof ThreadSettingsPickerScreen>) => (
+    <>
+      {props.modelChoices?.map((choice) => (
+        <button
+          key={choice.id}
+          aria-pressed={choice.selected}
+          onClick={() => props.onSelectModelChoice?.(choice.id)}
+        >
+          {choice.label}
+        </button>
+      ))}
+      {props.providerGroups.flatMap(({ models }) =>
+        models.map((option) => (
+          <button key={option.key} onClick={() => props.onSelectModel(option)}>
+            {option.label}
+          </button>
+        )),
+      )}
+    </>
+  ),
+}));
 vi.mock("./TextSetting", () => ({ TextSettingRow: () => null, TextSettingSheet: () => null }));
 vi.mock("./WorktreeSettings", () => ({
   BRANCH_NAMING_CHOICES: [{ mode: "custom", label: "Custom", description: "" }],
@@ -161,7 +225,7 @@ vi.mock("./components/SettingsSelectRow", () => ({
     return null;
   },
 }));
-vi.mock("./components/SettingsRow", () => ({ SettingsRow: () => null }));
+vi.mock("./components/SettingsRow", () => ({ SettingsRow: pickerButton }));
 vi.mock("./settings-environment-filter", () => ({
   useSettingsEnvironmentFilter: () => ({
     selectedTargets: mocks.targets,
@@ -184,6 +248,8 @@ import {
   SettingsThreadsRouteScreen,
   SettingsWorktreesRouteScreen,
 } from "./SettingsServerControlsRouteScreen";
+
+import { SettingsModelRouteScreen } from "./ModelSetting";
 
 function environment(environmentId: string, label: string) {
   return {
@@ -214,6 +280,7 @@ beforeEach(() => {
   mocks.projectSelected = false;
   mocks.readOnly = new Set();
   mocks.alert.mockReset();
+  mocks.navigate.mockReset();
   mocks.updateSettings.mockReset();
   mocks.updateSettings.mockResolvedValue(AsyncResult.success(undefined));
 });
@@ -223,6 +290,69 @@ afterEach(() => {
 });
 
 describe("SettingsServerControlsRouteScreen", () => {
+  const button = (label: string) =>
+    [...container.querySelectorAll("button")].find((element) => element.textContent === label);
+
+  const openDefaultModel = () => {
+    act(() => root.render(<SettingsThreadsRouteScreen />));
+    act(() => button("Model")!.click());
+    const route = { params: { setting: "defaultModelSelection" as const } };
+    expect(mocks.navigate).toHaveBeenCalledWith("SettingsModel", route.params);
+    act(() => root.render(<SettingsModelRouteScreen route={route} />));
+  };
+
+  it("lists models from all Macs and saves a pick only where it is available", async () => {
+    mocks.targets = [
+      environment("empty", "Empty"),
+      environment("remote", "Remote"),
+      environment("local", "Local"),
+    ];
+    openDefaultModel();
+    expect(container.textContent?.match(/SHARED/g)).toEqual(["SHARED"]);
+    expect(button("GPT-7")).toBeDefined();
+    await act(async () => button("GPT-6")!.click());
+    expect(mocks.updateSettings).toHaveBeenCalledExactlyOnceWith({
+      environmentId: "local",
+      input: { patch: { defaultModelSelection: { instanceId: "codex", model: "gpt-6" } } },
+    });
+  });
+
+  it("saves Automatic and Inherit as different project settings", async () => {
+    const local = environment("local", "Local");
+    mocks.targets = [local];
+    mocks.projectSelected = true;
+    const override = { defaultThreadEnvMode: "local" as const };
+    const project = ProjectId.make("project");
+    const secondCheckout = ProjectId.make("second-checkout");
+    local.serverConfig.settings.projectSettingsOverrides = { [project]: override };
+    openDefaultModel();
+    expect(button("Inherit")?.getAttribute("aria-pressed")).toBe("true");
+    expect(button("Automatic")?.getAttribute("aria-pressed")).toBe("false");
+    await act(async () => button("Automatic")!.click());
+    expect(mocks.updateSettings).toHaveBeenLastCalledWith({
+      environmentId: "local",
+      input: {
+        patch: {
+          projectSettingsOverrides: {
+            project: { ...override, defaultModelSelection: null },
+            "second-checkout": { defaultModelSelection: null },
+          },
+        },
+      },
+    });
+    local.serverConfig.settings.projectSettingsOverrides = {
+      [project]: { ...override, defaultModelSelection: null },
+      [secondCheckout]: { defaultModelSelection: null },
+    };
+    await act(async () => button("Inherit")!.click());
+    expect(mocks.updateSettings).toHaveBeenLastCalledWith({
+      environmentId: "local",
+      input: {
+        patch: { projectSettingsOverrides: { project: override, "second-checkout": null } },
+      },
+    });
+  });
+
   it("sends text saved during a pending write once that write settles", async () => {
     const pending = Promise.withResolvers<AsyncResult.Success<void>>();
     mocks.updateSettings.mockReturnValueOnce(pending.promise);

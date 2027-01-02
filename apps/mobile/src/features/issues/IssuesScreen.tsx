@@ -442,8 +442,7 @@ export function IssuesScreen(
             Math.max(0, event.nativeEvent.contentOffset.y + contentTopInset),
           );
         }}
-        keyboardDismissMode="on-drag"
-        keyboardShouldPersistTaps="handled"
+        {...workspace.listKeyboard}
         renderItem={({ item }) => (
           <IssueListRow
             item={item}

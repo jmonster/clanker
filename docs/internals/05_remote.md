@@ -16,11 +16,17 @@ TCP connections reach the server's loopback port over Iroh.
   ends. DPoP proofs, origins and WebSocket upgrades depend on that. Don't rewrite requests on the way.
 - **A loopback address that is another machine.** Its route kind is `private`, not `loopback`. Ask
   `isPrivateAddress` before you treat a loopback address as this computer.
-- **Two admissions.** The program lets in only devices that used an invitation. That
+- **Two admissions.** The program lets in only devices that used an invitation or the pass. That
   grants no access to the server: the device still pairs, and its session has its own scopes and
   revocation. The server makes the pairing code when a device joins and hands it over the link, so
   none exists before. It stores the device once the program says it is in, because the program lets
   in every stored device without asking.
+- **An invitation works once; the pass works until it is replaced.** The user's own devices read the
+  pass from iCloud Keychain whenever they next wake, so it can't expire. Removing a device replaces
+  the pass before the device is cut off, because its own request may be what removes it.
+- **A removed device can read the new pass** while it is on the user's Apple Account, and it joins
+  under another ID. So a removal also turns on `approval`: whoever comes by the pass waits for the
+  user. An invitation needs no approval, because the user has just made it.
 - **A device's sessions carry its ID** as their subject, `private-connection:<device ID>`, so that
   removing the device ends them too.
 - **A copied state folder stays off.** The stored key is this server's identity on the relays, and

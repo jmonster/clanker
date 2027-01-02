@@ -4,7 +4,7 @@ import type { AttachmentAddition } from "@t3tools/client-runtime/state/attachmen
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Dialog from "../../components/ui/Dialog";
 import { TextInputWrapper } from "expo-paste-input";
-import { AppTextInput as TextInput } from "../../components/ui/AppText";
+import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { useNativePaste } from "../../lib/useNativePaste";
 import {
   convertPastedImagesToAttachments,
@@ -14,10 +14,18 @@ import { loadResizeImageAttachments } from "../../state/preferences";
 import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
 import type { UserInputQuestion } from "@t3tools/contracts/providerRuntime";
 import { useAtomValue } from "@effect/atom-react";
-import { View, type TextInputInstance } from "react-native";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Platform, useWindowDimensions, View, type TextInputInstance } from "react-native";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import type { useVoiceInputController } from "../voice-input/useVoiceInputController";
+import {
+  ComposerDictationButton,
+  ComposerDictationError,
+} from "../voice-input/ComposerDictationControl";
+import { resolveVoiceComposerPresentation } from "../voice-input/voiceInputPresentation";
 import { ComposerAttachmentButton } from "./ComposerAttachmentButton";
 import { ComposerAttachmentStrip } from "../../components/ComposerAttachmentStrip";
+import { useComposerChrome } from "../../components/ComposerSurface";
+import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useNavigation } from "@react-navigation/native";
 import { useMessages, useGT } from "gt-react-native";
@@ -37,15 +45,24 @@ import {
   startQuestionImagePreparation,
 } from "../../state/question-attachment-preparation";
 
+/** The composer's row for a written answer: attach, type, then the card's own buttons. */
 export function QuestionAttachments(props: {
   requestId: string;
   question: UserInputQuestion;
   questions: ReadonlyArray<UserInputQuestion>;
   disabled: boolean;
+  voice: ReturnType<typeof useVoiceInputController>;
+  canOperateThread: boolean;
+  onSelectionChange: (selection: { start: number; end: number }) => void;
   value: string;
   onChangeText: (value: string) => void;
   onInputFocusChange?: ((focused: boolean) => void) | undefined;
+  children: ReactNode;
 }) {
+  const { voice } = props;
+  const body = useScaledTextRole("body");
+  const { fontScale } = useWindowDimensions();
+  const chrome = useComposerChrome();
   const m = useMessages();
   const gt = useGT();
   const { selectedThread } = useThreadSelection();
@@ -74,16 +91,16 @@ export function QuestionAttachments(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases keyboard ownership on unmount, since an unmounted native input never emits blur
   useEffect(() => () => releaseFocus(), []);
   // A controlled value makes Fabric rebuild the native text on every keystroke, which discards
-  // iOS's pending autocorrection. The input owns its text; the only outside write is an option
-  // selection clearing the draft.
+  // iOS's pending autocorrection. Only push external edits into the native field.
   const inputRef = useRef<TextInputInstance>(null);
-  const [initialText] = useState(props.value);
+  const [initialText, setInitialText] = useState(props.value);
   const nativeText = useRef(props.value);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes an option selection's cleared draft into the uncontrolled native input
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirror dictation and option changes into the uncontrolled native input
   useEffect(() => {
-    if (props.value !== "" || nativeText.current === "") return;
-    nativeText.current = "";
-    inputRef.current?.clear();
+    if (props.value === nativeText.current) return;
+    nativeText.current = props.value;
+    setInitialText(props.value);
+    if (!props.value) inputRef.current?.clear();
   }, [props.value]);
   const append = (
     key: string,
@@ -166,65 +183,115 @@ export function QuestionAttachments(props: {
       Dialog.alert(gt`Could not attach file`, errorDisplayMessage(error, m) ?? gt`Try again.`);
     }
   };
+  const lineHeight = body.lineHeight * fontScale;
+  const linePadding = Math.max(4, (44 - lineHeight) / 2);
+  // iOS puts a line's slack above an input's glyphs, and splits it around those of a Text.
+  const inputLift = Platform.OS === "ios" ? (lineHeight - 1.2 * body.fontSize * fontScale) / 2 : 0;
+  // An answer that starts filled in is text to edit, so it gets more room than a reply.
+  const maxLines = props.question.initialAnswer === undefined ? 4 : 10;
   return (
-    <View className="gap-2">
-      {canAttach ? (
-        <ComposerAttachmentButton
-          disabled={props.disabled}
-          supportsFiles={capabilities.fileAttachments !== undefined}
-          onPickMedia={pick}
-          onPickFiles={() => pick("files")}
-        />
+    <>
+      {attachments.length > 0 ? (
+        <View className="px-[14px] pt-2 pb-1">
+          <ComposerAttachmentStrip
+            environmentId={environmentId}
+            attachments={attachments}
+            onRemove={(id) => {
+              if (!props.disabled) removeComposerDraftAttachment(key, id);
+            }}
+            onPressPreview={setPreviewFile}
+            onPressVideo={(attachment, sourceIdentifier) =>
+              setPreviewVideo({ type: "local", attachment, sourceIdentifier })
+            }
+            onPressDocument={(attachment) =>
+              navigation.navigate("ThreadAttachment", {
+                environmentId: String(environmentId),
+                threadId: String(threadId),
+                attachmentId: attachment.id,
+                name: attachment.name,
+                mimeType: attachment.mimeType,
+                sizeBytes: String(attachment.sizeBytes),
+                draftKey: key,
+              })
+            }
+          />
+        </View>
       ) : null}
-      <ComposerAttachmentStrip
-        environmentId={environmentId}
-        attachments={attachments}
-        onRemove={(id) => {
-          if (!props.disabled) removeComposerDraftAttachment(key, id);
-        }}
-        onPressPreview={setPreviewFile}
-        onPressVideo={(attachment, sourceIdentifier) =>
-          setPreviewVideo({ type: "local", attachment, sourceIdentifier })
-        }
-        onPressDocument={(attachment) =>
-          navigation.navigate("ThreadAttachment", {
-            environmentId: String(environmentId),
-            threadId: String(threadId),
-            attachmentId: attachment.id,
-            name: attachment.name,
-            mimeType: attachment.mimeType,
-            sizeBytes: String(attachment.sizeBytes),
-            draftKey: key,
-          })
-        }
-      />
       <FilePreviewModal source={previewFile} onRequestClose={() => setPreviewFile(null)} />
       <VideoPreviewModal source={previewVideo} onRequestClose={() => setPreviewVideo(null)} />
-      <TextInputWrapper onPaste={paste}>
-        <TextInput
-          ref={inputRef}
-          defaultValue={initialText}
-          multiline={props.question.initialAnswer !== undefined}
-          submitBehavior={props.question.initialAnswer !== undefined ? "newline" : undefined}
-          editable={!props.disabled}
-          onChangeText={(text) => {
-            nativeText.current = text;
-            props.onChangeText(text);
-          }}
-          onFocus={() => {
-            focusedRef.current = true;
-            onInputFocusChange?.(true);
-          }}
-          onBlur={() => {
-            focusedRef.current = false;
-            onInputFocusChange?.(false);
-          }}
-          placeholder={
-            props.question.options.length === 0 ? gt`Type your answer` : gt`Or type a custom answer`
-          }
-          className="min-h-[54px] rounded-2xl border border-input-border bg-input px-3.5 py-3 font-sans text-base text-foreground"
+      {voice.state.phase === "error" ? (
+        <ComposerDictationError
+          error={voice.state.error}
+          code={voice.state.errorCode}
+          onDismiss={voice.cancel}
         />
-      </TextInputWrapper>
-    </View>
+      ) : null}
+      <View className="flex-row items-end">
+        {canAttach ? (
+          <ComposerAttachmentButton
+            size={chrome.controlSize}
+            disabled={props.disabled}
+            supportsFiles={capabilities.fileAttachments !== undefined}
+            onPickMedia={pick}
+            onPickFiles={() => pick("files")}
+          />
+        ) : (
+          <View className="w-[44px]" />
+        )}
+        <TextInputWrapper onPaste={paste} style={{ flex: 1, minWidth: 0 }}>
+          {/* React Native keeps measuring an input that mounts empty by its placeholder, so a
+              hidden copy of the text gives the field its height. */}
+          <Text
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            textRole="body"
+            className="px-[4px] opacity-0"
+            style={{
+              paddingVertical: linePadding,
+              maxHeight: lineHeight * maxLines + 2 * linePadding,
+            }}
+          >
+            {`${props.value} `}
+          </Text>
+          <TextInput
+            ref={inputRef}
+            defaultValue={initialText}
+            multiline
+            editable={!props.disabled}
+            onChangeText={(text) => {
+              nativeText.current = text;
+              props.onChangeText(text);
+            }}
+            onSelectionChange={(event) => props.onSelectionChange(event.nativeEvent.selection)}
+            onFocus={() => {
+              focusedRef.current = true;
+              onInputFocusChange?.(true);
+            }}
+            onBlur={() => {
+              focusedRef.current = false;
+              onInputFocusChange?.(false);
+            }}
+            placeholder={
+              props.question.options.length === 0
+                ? gt`Type your answer`
+                : gt`Or type a custom answer`
+            }
+            className="absolute inset-0 min-h-0 rounded-none border-0 bg-transparent px-[4px]"
+            style={{ paddingTop: linePadding - inputLift, paddingBottom: linePadding + inputLift }}
+          />
+        </TextInputWrapper>
+        <ComposerDictationButton
+          size={chrome.controlSize}
+          state={voice.state}
+          statusLabel={resolveVoiceComposerPresentation(voice.state, m).statusLabel}
+          isAvailable={voice.isAvailable}
+          disabled={props.disabled || !props.canOperateThread}
+          onStart={voice.start}
+          onStop={voice.stop}
+          onCancel={voice.cancel}
+        />
+        {props.children}
+      </View>
+    </>
   );
 }

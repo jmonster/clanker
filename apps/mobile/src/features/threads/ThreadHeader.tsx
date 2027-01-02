@@ -209,6 +209,7 @@ export function ThreadHeader(props: {
       subtitle={props.subtitle}
       subtitleAccent={props.subtitleAccent}
       onBackToList={goBack}
+      splitToolbar={props.draft ? undefined : onRail ? "rail" : "bottom"}
       backInSplitView={
         props.onReturnToThread
           ? {

@@ -5,6 +5,7 @@ import {
   isProviderWorkspaceSnapshotCurrent,
   isProviderWorkspaceSnapshotPending,
   PROVIDER_WORKSPACE_SNAPSHOT_TTL_MS,
+  type ServerConfig,
   type ServerProvider,
   type ServerProviderSkill,
   type ServerProviderSlashCommand,
@@ -248,6 +249,28 @@ export function resolveProvidersForCwd<P extends ServerProvider>(
     return models === provider.models ? provider : { ...provider, models };
   });
   return resolved.every((provider, index) => provider === providers[index]) ? providers : resolved;
+}
+
+const configsForCwd = new WeakMap<ServerConfig, Map<string | null, ServerConfig>>();
+
+/** The config a project sees, with its own model catalog and a stable identity per CWD. */
+export function serverConfigForCwd<C extends ServerConfig | null | undefined>(
+  config: C,
+  cwd: string | null,
+): C {
+  if (!config) return config;
+  let byCwd = configsForCwd.get(config);
+  if (!byCwd) {
+    byCwd = new Map();
+    configsForCwd.set(config, byCwd);
+  }
+  let resolved = byCwd.get(cwd);
+  if (!resolved) {
+    const providers = resolveProvidersForCwd(config.providers, cwd);
+    resolved = providers === config.providers ? config : { ...config, providers };
+    byCwd.set(cwd, resolved);
+  }
+  return resolved as C;
 }
 
 const WORKSPACE_SNAPSHOT_RETRY_COOLDOWN_MS = 10_000;

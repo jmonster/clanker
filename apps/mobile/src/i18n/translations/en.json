@@ -211,7 +211,6 @@
   "3b7695a8c8d2065b": "Browser tab options",
   "3551bb2834c95a71": "the environment",
   "b55a46e7bc8068f6": [["environment"], " doesn't share its localhost"],
-  "82bcca755b3375da": "The preview tunnel is off there, so its local servers only open in the streamed browser.",
   "02149a5e94cf92b9": "This device can't open localhost pages",
   "01e9eeba94f16e47": [["reason"], " You can still use the streamed browser for this tab."],
   "dfeb121b3d5b58c6": ["Update T3 Code on ", ["environment"]],
@@ -8101,5 +8100,17 @@
   "00e8746cfe4a11b9": "Show the chat's context and your limits as rings beside the chat instead of on the Usage tab.",
   "fd5d01373de449d1": "usage rings",
   "4ba59d313d036d4a": "context window",
-  "000eb0d8ff801e9b": "Context"
+  "000eb0d8ff801e9b": "Context",
+  "99f491e8b97261e5": [["device"], " wants to connect to ", ["environment"]],
+  "1c97b3d8c8480558": "It uses your Apple Account. Allow it only if it's yours and you are setting it up now.",
+  "05425a159dd17a57": [["device"], " connected to ", ["environment"]],
+  "8dc9d1d19d827a9f": "It uses your Apple Account. If you don't know it, remove it here and from your Apple Account.",
+  "bef242d18d0f656c": "It's mine",
+  "0b20b7d09f0ba52a": "Could not change Pixel Brite Link",
+  "dec1f3dccd4df42d": "Turn on “Open local servers on other devices” in its settings, or use the streamed browser.",
+  "031e5f4c8dbe8420": "Turn on Pixel Brite Link in Settings on your Mac. This device then connects by itself.",
+  "169fddc1780b0492": "iCloud",
+  "ba693faa2f289433": "Sync settings with iCloud",
+  "1a9a204f940a5f6b": "Keep the settings on this device the same as on your other Macs, iPhones and iPads. Turn this off to let this device have its own. When you turn it on again, the settings of your other devices replace them.",
+  "6a8eb002d70c2a5f": "Default model"
 }

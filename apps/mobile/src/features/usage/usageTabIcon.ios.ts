@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { chatContext, weeklyLimitsByUse } from "@t3tools/client-runtime/state/thread-usage";
 import { contextIsLow } from "@t3tools/client-runtime/state/usage-display";
 import * as Option from "effect/Option";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { requireNativeModule } from "expo";
 
 import { usageRingsEnabledAtom } from "../../state/preferences";

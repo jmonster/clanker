@@ -211,7 +211,6 @@
   "3b7695a8c8d2065b": "Optionen für Browser-Tab",
   "3551bb2834c95a71": "die Umgebung",
   "b55a46e7bc8068f6": [["environment"], " teilt seinen localhost nicht"],
-  "82bcca755b3375da": "Der Vorschau-Tunnel ist dort ausgeschaltet, daher öffnen sich seine lokalen Server nur im gestreamten Browser.",
   "02149a5e94cf92b9": "Dieses Gerät kann keine localhost-Seiten öffnen",
   "01e9eeba94f16e47": [["reason"], " Für diesen Tab kannst du weiterhin den gestreamten Browser verwenden."],
   "dfeb121b3d5b58c6": ["T3 Code auf ", ["environment"], " aktualisieren"],
@@ -8747,5 +8746,17 @@
   "00e8746cfe4a11b9": "Zeigt den Kontext des Chats und deine Limits als Ringe neben dem Chat statt auf dem Tab „Nutzung“.",
   "fd5d01373de449d1": "nutzungsringe",
   "4ba59d313d036d4a": "kontextfenster",
-  "000eb0d8ff801e9b": "Kontext"
+  "000eb0d8ff801e9b": "Kontext",
+  "99f491e8b97261e5": [["device"], " möchte sich mit ", ["environment"], " verbinden"],
+  "1c97b3d8c8480558": "Es nutzt deinen Apple Account. Erlaube es nur, wenn es dir gehört und du es gerade einrichtest.",
+  "05425a159dd17a57": [["device"], " hat sich mit ", ["environment"], " verbunden"],
+  "8dc9d1d19d827a9f": "Es nutzt deinen Apple Account. Wenn du es nicht kennst, entferne es hier und aus deinem Apple Account.",
+  "bef242d18d0f656c": "Gehört mir",
+  "0b20b7d09f0ba52a": "Pixel Brite Link konnte nicht geändert werden",
+  "dec1f3dccd4df42d": "Aktiviere „Lokale Server auf anderen Geräten öffnen“ in den Einstellungen dort oder nutze den gestreamten Browser.",
+  "031e5f4c8dbe8420": "Schalte Pixel Brite Link in den Einstellungen auf deinem Mac ein. Dieses Gerät verbindet sich dann von selbst.",
+  "169fddc1780b0492": "iCloud",
+  "ba693faa2f289433": "Einstellungen mit iCloud synchronisieren",
+  "1a9a204f940a5f6b": "Hält die Einstellungen auf diesem Gerät auf dem gleichen Stand wie auf deinen anderen Macs, iPhones und iPads. Schalte dies aus, damit dieses Gerät eigene Einstellungen hat. Wenn du es wieder einschaltest, werden sie durch die deiner anderen Geräte ersetzt.",
+  "6a8eb002d70c2a5f": "Standardmodell"
 }

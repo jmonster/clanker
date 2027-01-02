@@ -48,6 +48,7 @@ import {
   startAgentLiveActivity,
 } from "./agentLiveActivity";
 import { resolveCloudPublicConfig } from "../cloud/publicConfig";
+import { usesICloud } from "../../lib/sharedKeychain";
 import { supportsAgentAwarenessPush } from "./capabilities";
 import { liveActivityEnvironmentAtom } from "./liveActivityEnvironment";
 import { makeRelayDeviceRegistrationRequest, resolveApsEnvironment } from "./registrationPayload";
@@ -203,11 +204,11 @@ function readRelayConfig(): { readonly url: string } | null {
 }
 
 function canRegisterRemoteLiveActivities(): boolean {
-  return Platform.OS === "ios";
+  return Platform.OS === "ios" && !usesICloud();
 }
 
 function canRegisterPushNotifications(): boolean {
-  return Platform.OS === "ios" || Platform.OS === "android";
+  return (Platform.OS === "ios" && !usesICloud()) || Platform.OS === "android";
 }
 
 function shouldRegisterAgentAwarenessDeviceForProvider(
@@ -569,6 +570,10 @@ export function armAgentAwarenessLiveActivityForLocalWork(input: {
   readonly threadTitle: string;
   readonly projectTitle: string;
 }): void {
+  if (usesICloud()) {
+    void import("./iCloudAlerts").then(({ armCard }) => armCard(input));
+    return;
+  }
   if (!canRegisterRemoteLiveActivities() || !relayTokenProvider) {
     return;
   }

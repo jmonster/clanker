@@ -1,5 +1,7 @@
 import * as Schema from "effect/Schema";
 
+import { EnvironmentId } from "./baseSchemas.ts";
+
 /** The links that `PrivateConnectionInvitation` holds, for the app that reads them. */
 export const PRIVATE_CONNECTION_PROTOCOL = "pixelbrite-link:";
 
@@ -17,6 +19,8 @@ export const PrivateConnectionSettings = Schema.Struct({
   relays: Schema.Array(Schema.String),
   /** Whether the relays carry traffic, which they can't read, while there is no direct path. */
   relayTraffic: Schema.Boolean,
+  /** Whether a device that comes by the pass waits until the user allows it. */
+  approval: Schema.optionalKey(Schema.Boolean),
 });
 export type PrivateConnectionSettings = typeof PrivateConnectionSettings.Type;
 
@@ -27,16 +31,35 @@ export const PrivateConnectionDevice = Schema.Struct({
   name: Schema.String,
   /** How the device's traffic travels now, and to where. Null while it isn't connected. */
   connection: Schema.NullOr(Schema.Struct({ path: PrivateConnectionPath, address: Schema.String })),
+  /** It let itself in by the pass, and the user hasn't said yet that they know it. */
+  isNew: Schema.optionalKey(Schema.Boolean),
+  /** The device that this state goes to. */
+  isThis: Schema.optionalKey(Schema.Boolean),
 });
 export type PrivateConnectionDevice = typeof PrivateConnectionDevice.Type;
 
 export const PrivateConnectionState = Schema.Struct({
   ...PrivateConnectionSettings.fields,
+  iCloudPairing: Schema.optionalKey(Schema.Boolean),
   devices: Schema.Array(PrivateConnectionDevice),
+  /** Devices that wait to be allowed. */
+  waiting: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+  ),
   /** Why an enabled connection doesn't run. */
   problem: Schema.NullOr(Schema.Literals(["not_installed", "stopped"])),
 });
 export type PrivateConnectionState = typeof PrivateConnectionState.Type;
+
+/**
+ * How the user's own devices get in, from a place that only they share. It holds good until the
+ * server replaces it.
+ */
+export const PrivateConnectionPass = Schema.Struct({
+  environmentId: EnvironmentId,
+  invitation: Schema.String,
+});
+export type PrivateConnectionPass = typeof PrivateConnectionPass.Type;
 
 /** A link that lets one device in, once. Whoever has it can use it. */
 export const PrivateConnectionInvitation = Schema.Struct({
@@ -46,6 +69,12 @@ export const PrivateConnectionInvitation = Schema.Struct({
 export type PrivateConnectionInvitation = typeof PrivateConnectionInvitation.Type;
 
 export const PrivateConnectionRemoveInput = Schema.Struct({ deviceId: Schema.String });
+
+/** Whether the user knows a device that waits or is new. One that they don't know is turned away. */
+export const PrivateConnectionAnswerInput = Schema.Struct({
+  deviceId: Schema.String,
+  allow: Schema.Boolean,
+});
 
 const MESSAGES = {
   invalid_relay: "Enter up to 16 relays, each with an https address.",

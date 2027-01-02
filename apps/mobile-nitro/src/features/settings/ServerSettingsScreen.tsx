@@ -438,11 +438,10 @@ export function ServerSettingsScreen() {
     write,
   });
 
-  const clearProjectOverrides = () => {
+  const clearProjectOverrides = (keys: readonly ProjectScopedServerSettingKey[]) => {
     if (writeInFlight.current || !canWrite) return;
     texts.discard();
-    const plan = (current: typeof targets) =>
-      planMobileScopedSettingsClear(current, PAGE_PROJECT_KEYS[page]);
+    const plan = (current: typeof targets) => planMobileScopedSettingsClear(current, keys);
     void executeWrites(plan, () => {
       queuedPatch.current?.settle(false);
       queuedPatch.current = null;
@@ -618,6 +617,9 @@ export function ServerSettingsScreen() {
       targets={displayTargets}
       disabled={disabledFor(setting)}
       onChange={write}
+      {...(projectSelected && setting === "defaultModelSelection"
+        ? { onInherit: () => clearProjectOverrides([setting]) }
+        : {})}
     />
   );
   const textRow = (setting: TextSettingKey, icon: string) => (
@@ -686,7 +688,7 @@ export function ServerSettingsScreen() {
                   label={m(msg("Use defaults"))}
                   tone="text"
                   disabled={!canWrite}
-                  onPress={clearProjectOverrides}
+                  onPress={() => clearProjectOverrides(PAGE_PROJECT_KEYS[page])}
                 />
               ) : null}
             </View>

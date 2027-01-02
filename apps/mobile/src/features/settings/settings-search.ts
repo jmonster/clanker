@@ -192,6 +192,7 @@ const SETTINGS_SEARCH_TERMS = {
   ],
   SettingsThreads: [
     msg("Auto-settle"),
+    msg("Default model"),
     msg({ context: "settings search keyword" })`new threads`,
     msg({ context: "settings search keyword" })`default model`,
     msg({ context: "settings search keyword" })`fallback model`,

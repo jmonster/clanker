@@ -17,13 +17,54 @@ import {
 } from "./synthesisAudio.ts";
 import { rawAsset } from "../rawAsset.ts";
 
+// Keep synchronous audio.cpp calls together on one thread in the killable
+// child. Its IPC thread can encode and deliver the preceding audio meanwhile.
+const inference = `(async () => {
+  const { parentPort, workerData } = await import("node:worker_threads");
+  const { createRequire } = await import("node:module");
+  const { dirname } = await import("node:path");
+  const { readFileSync } = await import("node:fs");
+  const bindAudioCpp = ${bindAudioCpp.toString()};
+  const wavAudio = ${wavAudio.toString()};
+  const { koffiPath, libraryPath, modelPath, backend, threads } = workerData;
+  const koffi = createRequire(koffiPath)(dirname(koffiPath));
+  const model = bindAudioCpp(koffi, libraryPath).loadSpeechModel(modelPath, { backend, threads });
+  let stream;
+  const clips = new Map();
+  const close = () => {
+    stream?.close();
+    stream = undefined;
+  };
+  parentPort.on("message", ({ action, request }) => {
+    try {
+      if (action === "close") {
+        close();
+        parentPort.postMessage({});
+        return;
+      }
+      if (request) {
+        const { voiceClip, ...options } = request;
+        if (voiceClip && !clips.has(voiceClip)) clips.set(voiceClip, wavAudio(readFileSync(voiceClip)));
+        stream = model.stream({ ...options, ...(voiceClip && { voiceAudio: clips.get(voiceClip) }) });
+      }
+      const audio = stream.next();
+      if (!audio) close();
+      parentPort.postMessage({ audio });
+    } catch (error) {
+      close();
+      parentPort.postMessage({ error: String(error?.message ?? error) });
+    }
+  });
+  parentPort.postMessage({ backend: model.backend, languages: model.languages });
+})();`;
+
 const entry =
   `  const bindAudioCpp = ${bindAudioCpp.toString()};
   const pcm16Mono = ${pcm16Mono.toString()};
   const peakLimiter = ${peakLimiter.toString()};
   const mp3Kbps = ${mp3Kbps.toString()};
   const splitAtPunctuation = ${splitAtPunctuation.toString()};
-  const wavAudio = ${wavAudio.toString()};
+  const inference = ${JSON.stringify(inference)};
   const ENCODE_SLICE_SAMPLES = ${ENCODE_SLICE_SAMPLES};
 ` + rawAsset("speech/synthesis.raw.mjs");
 
@@ -67,6 +108,7 @@ type WorkerOptions = {
   /** Falls back to the CPU when the backend has no device here. */
   readonly backend: string;
   readonly modelPath: string;
+  readonly kokoroLanguages?: readonly string[];
   /** Extra environment for the worker, such as where a model's eSpeak data lives. */
   readonly env?: Readonly<Record<string, string>>;
   readonly threads: number;
@@ -166,6 +208,7 @@ function startWorker(options: WorkerOptions) {
         libraryPath: options.libraryPath,
         backend: options.backend,
         modelPath: options.modelPath,
+        kokoroLanguages: options.kokoroLanguages,
         threads: options.threads,
       });
     } catch (error) {

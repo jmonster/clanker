@@ -116,6 +116,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.privateConnectionConfigure]: AuthAccessWriteScope,
   [WS_METHODS.privateConnectionInvite]: AuthAccessWriteScope,
   [WS_METHODS.privateConnectionRemove]: AuthAccessWriteScope,
+  [WS_METHODS.privateConnectionAnswer]: AuthAccessWriteScope,
   // Moving a thread ends its work here and starts it on the linked environment.
   [WS_METHODS.threadHandoffStart]: AuthOrchestrationOperateScope,
   [WS_METHODS.threadHandoffCancel]: AuthOrchestrationOperateScope,

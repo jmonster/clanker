@@ -108,6 +108,8 @@ export interface AppBarProps {
    * beside the page; shown even when the page opened with nothing beneath it.
    */
   readonly onBackToList?: () => void;
+  /** iOS: move the tools off the top edge when this page sits beside its list. */
+  readonly splitToolbar?: "rail" | "bottom";
   /**
    * The bar of a sheet or modal: a close button leads the bar in place of Back and the sidebar
    * button, on both platforms.

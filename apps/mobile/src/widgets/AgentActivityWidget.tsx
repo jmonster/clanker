@@ -98,11 +98,9 @@ export function AgentActivityWidget(
     ? (props.subtitle ?? text?.noActiveAgents ?? "No active agents")
     : "Open T3 Code to load agent activity";
 
-  // Widget taps open the containing app, and every build accepts the prod
-  // scheme as a link prefix, so dev and preview builds route this too.
   const rowDeepLink = (row: AgentActivityRowProps | undefined): string | null =>
     row && row.deepLink.startsWith("/") && !row.deepLink.startsWith("//")
-      ? `t3code://${row.deepLink.slice(1)}`
+      ? `${props.scheme ?? "t3code"}://${row.deepLink.slice(1)}`
       : null;
   const deepLink = rowDeepLink(rows[0]);
 

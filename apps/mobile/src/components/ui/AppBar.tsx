@@ -101,6 +101,22 @@ export function AppBar(props: AppBarProps) {
     },
   );
   const listBeside = layout.usesSplitView && props.onBackToList !== undefined && !threadBelow;
+  const splitToolbar = listBeside && sidebarToggle && !splitBack ? props.splitToolbar : undefined;
+  const sidebarButton = sidebarToggle ? (
+    <ScreenHeaderButton
+      axisBehavior={
+        splitToolbar === "rail"
+          ? "verticalPreferred"
+          : usesNativeWorkspaceColumns
+            ? "horizontalOnly"
+            : undefined
+      }
+      accessibilityLabel={sidebarToggle.accessibilityLabel}
+      icon={sidebarToggle.icon}
+      onPress={sidebarToggle.onPress}
+      separateBackground={splitBack ? splitBack.separateBackground : true}
+    />
+  ) : null;
   const rootBack =
     ownsInspectorBar && props.onBack
       ? props.onBack
@@ -136,10 +152,11 @@ export function AppBar(props: AppBarProps) {
   // The Duo's vertical bar never overflows: items that don't fit slide under the workspace tabs,
   // and a Live Activity pushes them down further. More than one tool shares one menu there.
   const groupTrailing =
-    usesNativeWorkspaceColumns &&
-    isDuoDevice(deviceType) &&
-    props.onClose === undefined &&
-    (props.actions?.length ?? 0) + trailingMenus.length > 1;
+    splitToolbar !== undefined ||
+    (usesNativeWorkspaceColumns &&
+      isDuoDevice(deviceType) &&
+      props.onClose === undefined &&
+      (props.actions?.length ?? 0) + trailingMenus.length > 1);
   const inOverflow = (action: AppBarAction) => groupTrailing || action.overflowOnly === true;
   const actions = (props.actions ?? []).filter((action) => !inOverflow(action));
   const overflowItems = (props.actions ?? []).filter(inOverflow).map((action) => ({
@@ -159,6 +176,16 @@ export function AppBar(props: AppBarProps) {
           title: gt`More actions`,
           icon: "ellipsis",
           items: [
+            ...(splitToolbar && props.titleMenu?.items.length
+              ? [
+                  {
+                    id: "thread",
+                    title: [props.title, props.subtitle].filter(Boolean).join("\n"),
+                    inline: true,
+                    items: props.titleMenu.items,
+                  },
+                ]
+              : []),
             ...overflowItems,
             ...trailingMenus.map((menu) => ({
               id: menu.title,
@@ -199,7 +226,9 @@ export function AppBar(props: AppBarProps) {
         optionsVersion={[props.optionsVersion, compactSearch ? menu : undefined, locale]}
         options={{
           // The Duo needs its bar to dismiss the keyboard, and iPad may place search there.
-          headerShown: !(props.hideBarWithBottomSearch && compactSearch && deviceType === "phone"),
+          headerShown:
+            splitToolbar !== "bottom" &&
+            !(props.hideBarWithBottomSearch && compactSearch && deviceType === "phone"),
           headerBackVisible:
             props.onClose === undefined &&
             splitBack === null &&
@@ -207,11 +236,20 @@ export function AppBar(props: AppBarProps) {
             !(props.guardBack && props.onBack),
           // Header options merge, so a guard that ends must turn swipe-back on again.
           ...(props.guardBack !== undefined ? { gestureEnabled: !props.guardBack } : undefined),
-          title,
-          headerTitleMenu: props.titleMenu?.items.length
-            ? titleMenu(props.titleMenu.items, headerId)
-            : undefined,
-          unstable_headerSubtitle: subtitle || undefined,
+          title: splitToolbar ? "" : title,
+          headerTitleMenu:
+            !splitToolbar && props.titleMenu?.items.length
+              ? titleMenu(props.titleMenu.items, headerId)
+              : undefined,
+          unstable_headerSubtitle: splitToolbar ? undefined : subtitle || undefined,
+          ...(props.splitToolbar
+            ? {
+                unstable_headerMinimizationBehavior: splitToolbar ? "never" : "onScrollUp",
+                scrollEdgeEffects: splitToolbar
+                  ? { top: "hidden", bottom: "hidden", left: "hidden", right: "hidden" }
+                  : undefined,
+              }
+            : undefined),
           // Always set, so a header that drops the accent goes back to the system style.
           headerSubtitleStyle: props.subtitleAccent
             ? { color: colors["--color-primary-text"], fontSize: 13 }
@@ -276,7 +314,7 @@ export function AppBar(props: AppBarProps) {
             onPress={props.onClose}
           />
         </Toolbar>
-      ) : rootBack || splitBack || sidebarToggle ? (
+      ) : rootBack || splitBack || (sidebarButton && !splitToolbar) ? (
         <Toolbar placement="left">
           {rootBack ? (
             <ScreenHeaderButton
@@ -287,15 +325,7 @@ export function AppBar(props: AppBarProps) {
             />
           ) : null}
           {splitBack ? <ScreenHeaderButton {...splitBack} /> : null}
-          {sidebarToggle ? (
-            <ScreenHeaderButton
-              axisBehavior={usesNativeWorkspaceColumns ? "horizontalOnly" : undefined}
-              accessibilityLabel={sidebarToggle.accessibilityLabel}
-              icon={sidebarToggle.icon}
-              onPress={sidebarToggle.onPress}
-              separateBackground={splitBack ? splitBack.separateBackground : true}
-            />
-          ) : null}
+          {splitToolbar ? null : sidebarButton}
         </Toolbar>
       ) : null}
       {actions.length ||
@@ -304,7 +334,9 @@ export function AppBar(props: AppBarProps) {
       props.trailing ||
       props.confirm ||
       closeInspector ? (
-        <Toolbar placement="right">
+        <Toolbar placement={splitToolbar === "bottom" ? "bottom" : "right"}>
+          {splitToolbar === "bottom" ? sidebarButton : null}
+          {splitToolbar === "bottom" ? <Toolbar.Spacer flexible /> : null}
           {props.gauge}
           {actions.map(({ loading, ...action }) =>
             loading ? (
@@ -326,6 +358,7 @@ export function AppBar(props: AppBarProps) {
             ),
           )}
           {visibleMenus.map(createNativeHeaderMenu)}
+          {splitToolbar === "rail" ? sidebarButton : null}
           {props.trailing}
           {props.confirm?.loading ? (
             <Toolbar.Custom>

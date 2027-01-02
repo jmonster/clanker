@@ -806,9 +806,11 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
         yield* stopHub(running.hub);
       }
     }
+    // macOS Device Hub loads Expo's signed capture module in a standalone Node process.
     const nodePath = yield* resolveNodeExecutable(
       "Local device support",
       yield* currentHostEnvironment,
+      { allowElectron: hostPlatform !== "darwin" },
     ).pipe(
       Effect.provideService(FileSystem.FileSystem, fs),
       Effect.provideService(Path.Path, path),

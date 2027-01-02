@@ -150,7 +150,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnUI } from "react-native-worklets";
-import { useBarOverlap } from "../../components/ui/useBarInset";
+import { useBarOverlap, useContentBottomInset } from "../../components/ui/useBarInset";
 import {
   useWorkspaceContentWidth,
   WorkspaceSettledContentWidthContext,
@@ -252,7 +252,7 @@ import {
   ESTIMATED_KEYBOARD_HEIGHT,
   USER_INPUT_TOGGLE_DURATION_MS,
 } from "./pendingUserInputLayout";
-import { useComposerBottomInset } from "../../components/ComposerSurface";
+import { COMPOSER_BOTTOM_GUTTER, useComposerBottomInset } from "../../components/ComposerSurface";
 import {
   COMPOSER_COLLAPSED_CHROME,
   ThreadComposer,
@@ -767,7 +767,14 @@ function ThreadDetailBody(
   const [sendingWithKeyboard, setSendingWithKeyboard] = useState(false);
   if (sendingWithKeyboard && !isKeyboardVisible) setSendingWithKeyboard(false);
   const hasSidebarTabBar = useSidebarWorkspaceTabs() === "picker";
-  const composerBottomInset = useComposerBottomInset();
+  const layoutVariant = props.layoutVariant ?? "compact";
+  const isSplitLayout = layoutVariant !== "compact";
+  const restingInset = useComposerBottomInset();
+  const bottomInset = useContentBottomInset();
+  const composerBottomInset =
+    isSplitLayout && nativeMetrics?.verticalBarEdge === "none"
+      ? Math.max(restingInset, bottomInset)
+      : restingInset;
   const composerKeyboardOffset = composerBottomInset;
   const contentPresentationKind = props.contentPresentation.kind;
   const interruptThreadTurn = useAtomCommand(threadEnvironment.interruptTurn, {
@@ -1412,7 +1419,7 @@ function ThreadDetailBody(
       windowHeight: screenAreaHeight,
       keyboardHeight: keyboardStickyEnabled ? -keyboardTranslation.value : 0,
       navigationHeaderHeight,
-      composerOverlapHeight: composerBottomInset + inFlowControlReserve,
+      composerOverlapHeight: composerBottomInset + COMPOSER_BOTTOM_GUTTER + inFlowControlReserve,
       // Reserved even while no control shows: resizing when scroll-to-end appears could loop.
       growthReserve:
         activeUserInputRequestId !== null
@@ -1420,8 +1427,9 @@ function ThreadDetailBody(
           : null,
     }),
   );
-  // A question pads itself clear of the bottom inset, below the card's own height limit.
-  const questionBottomInset = activeUserInputRequestId !== null ? composerBottomInset : 0;
+  // A question stands where the composer does, below the card's own height limit.
+  const questionBottomInset =
+    activeUserInputRequestId !== null ? composerBottomInset + COMPOSER_BOTTOM_GUTTER : 0;
   const composerPanelsHeightStyle = useAnimatedStyle(() => ({
     maxHeight: pendingUserInputMaxHeight.value + questionBottomInset,
     flexGrow: 0,
@@ -1561,8 +1569,6 @@ function ThreadDetailBody(
     }
   };
   const showContent = props.showContent ?? true;
-  const layoutVariant = props.layoutVariant ?? "compact";
-  const isSplitLayout = layoutVariant !== "compact";
   const contentMaxWidth =
     Platform.OS === "android"
       ? ANDROID_READING_MAX_WIDTH
@@ -2243,10 +2249,10 @@ function ThreadDetailBody(
                     />
                     {props.activePendingApproval || props.activePendingUserInput ? (
                       <Animated.View
-                        className="shrink-0 gap-3 px-4 pb-3"
+                        className="shrink-0 gap-3 px-[12px] pb-3"
                         style={
                           activeUserInputRequestId !== null
-                            ? { paddingBottom: composerBottomInset }
+                            ? { paddingBottom: questionBottomInset }
                             : undefined
                         }
                         onLayout={
@@ -2281,9 +2287,10 @@ function ThreadDetailBody(
                             canOperateThread={props.canOperateThread}
                             pendingUserInput={props.activePendingUserInput}
                             maxHeight={pendingUserInputMaxHeight}
+                            bottomInset={questionBottomInset}
                             collapsed={userInputCollapsed}
                             onToggleCollapsed={handleToggleUserInputCollapsed}
-                            onStopThread={props.onStopThread}
+                            onStopThread={props.canStopThread ? props.onStopThread : undefined}
                             cardProgress={userInputCardProgress}
                             cardCoverage={userInputCardCoverage}
                             onLayout={

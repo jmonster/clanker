@@ -9,6 +9,8 @@ import {
   pushHooksApprovalRows,
   type ThreadPendingApproval,
   type ThreadPendingUserInput,
+  type ThreadUserInputQuestion,
+  userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
 import { buildPendingUserInputAnswers } from "@t3tools/client-runtime/state/pending-user-input";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
@@ -17,13 +19,22 @@ import type { ProviderApprovalOption } from "@t3tools/contracts/providerPolicy";
 import { textDirection, withTextDirectionMark } from "@t3tools/shared/textDirection";
 import { msg, plural, part as gtPart } from "gt-i18n";
 import { isLiquidGlassSupported } from "nitro-ui-glass";
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   ScrollView,
   ScrollViewContent,
   Text,
   TextInput,
   View,
+  type TextInputRef,
   type ViewRef,
 } from "nitro-ui-renderer";
 
@@ -40,6 +51,11 @@ import {
   userInputDrafts,
   userInputDraftsAtom,
 } from "../../state/threadRequests.ts";
+import { appAtomRegistry } from "../../state/registry.ts";
+import { environmentThreadDetails } from "../../state/threads.ts";
+import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
+import { useGlobalVoiceInput } from "../voice/voiceSession.ts";
+import { useDictation } from "./dictation.ts";
 import { Button } from "../../ui/Button.tsx";
 import { ContextMenu } from "../../ui/ContextMenu.tsx";
 import { GlassSurface } from "../../ui/GlassSurface.tsx";
@@ -368,6 +384,105 @@ export function StopOverlay(props: { readonly onStop: () => void }) {
   );
 }
 
+function answerVoiceKey(
+  ref: ScopedThreadRef,
+  request: ThreadPendingUserInput,
+  question: ThreadUserInputQuestion,
+) {
+  return userInputDraftKey(ref.environmentId, ref.threadId, request.requestId) + ":" + question.id;
+}
+
+function AnswerField(props: {
+  readonly threadRef: ScopedThreadRef;
+  readonly request: ThreadPendingUserInput;
+  readonly question: ThreadUserInputQuestion;
+  readonly value: string;
+  readonly disabled: boolean;
+}) {
+  const theme = useTheme();
+  const m = useMessages();
+  const input = useRef<TextInputRef>(null);
+  const { threadRef, request, question } = props;
+  const ownerKey = answerVoiceKey(threadRef, request, question);
+  const changeAnswer = (text: string) =>
+    setUserInputCustomAnswer(threadRef, request, question, text);
+  const voice = useDictation({
+    ownerKey,
+    label: question.question,
+    disabled: props.disabled,
+    recordingHandler: null,
+    readDraft: () => {
+      const pending = appAtomRegistry.get(environmentThreadDetails.pendingRequestsAtom(threadRef));
+      if (pending && !pending.userInputs.some((item) => item.requestId === request.requestId))
+        return null;
+      const text =
+        userInputDrafts(appAtomRegistry.get(userInputDraftsAtom), threadRef, request)[question.id]
+          ?.customAnswer ?? "";
+      return {
+        ownerKey,
+        text,
+        selection: input.current?.selectedTextRange ?? { start: text.length, end: text.length },
+      };
+    },
+    commitDraft: changeAnswer,
+  });
+  useLayoutEffect(() => {
+    input.current?.setText(props.value);
+  }, [props.value]);
+  const { phase, error } = voice.state;
+  const recording = phase === "recording";
+  const busy = phase !== "idle" && phase !== "error" && !recording;
+  return (
+    <>
+      <View layout={{ flexDirection: "row", alignItems: "center" }}>
+        <TextInput
+          ref={input}
+          multiline
+          onBeforeTextChange={(edit) => (props.disabled ? edit.text : edit.proposedText)}
+          defaultValue={props.value}
+          placeholder={
+            question.options.length === 0
+              ? m(msg("Type your answer"))
+              : m(msg("Or type a custom answer"))
+          }
+          onTextChanged={(change) => changeAnswer(change.text)}
+          layout={{
+            flex: 1,
+            minHeight: 48,
+            maxHeight: 140,
+            height: undefined,
+            paddingLeft: 14,
+            paddingRight: 14,
+            paddingTop: 12,
+            paddingBottom: 12,
+            borderWidth: 1,
+          }}
+          style={{
+            background: theme.inputBackground,
+            cornerRadius: 16,
+            borderColor: theme.inputBorder,
+          }}
+        />
+        {voice.isAvailable ? (
+          <Pressable
+            layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+            disabled={!recording && !busy && props.disabled}
+            onPress={recording ? voice.stop : busy ? voice.cancel : voice.start}
+            onLongPress={recording ? voice.cancel : undefined}
+          >
+            {busy ? (
+              <ActivityIndicator layout={{ width: 18, height: 18 }} />
+            ) : (
+              <Icon name={recording ? "stop.fill" : "mic"} size={18} color={theme.foreground} />
+            )}
+          </Pressable>
+        ) : null}
+      </View>
+      {error ? <RequestNote>{error}</RequestNote> : null}
+    </>
+  );
+}
+
 /**
  * apps/mobile's PendingUserInputCard: the agent's questions with their options and a written
  * answer, collapsible to a bar so the thread stays readable while the user thinks.
@@ -388,7 +503,13 @@ export function PendingUserInputCard(props: {
   const responding = useAtomValue(respondingRequestsAtom)[request.requestId] === true;
   const answers = buildPendingUserInputAnswers(request.questions, drafts);
   const canRespond = request.responseCapability !== "not_resumable";
-  const disabled = !canRespond || responding;
+  const voice = useGlobalVoiceInput();
+  const dictating =
+    voice.isBusy &&
+    request.questions.some(
+      (question) => voice.ownerKey === answerVoiceKey(props.threadRef, request, question),
+    );
+  const disabled = !canRespond || responding || dictating;
   const stop = props.onStop ? (
     <View
       layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
@@ -548,32 +669,12 @@ export function PendingUserInputCard(props: {
                   })}
                 </GroupedSection>
                 {question.allowCustomAnswer !== false ? (
-                  <TextInput
-                    multiline
-                    defaultValue={draft?.customAnswer ?? ""}
-                    placeholder={
-                      question.options.length === 0
-                        ? m(msg("Type your answer"))
-                        : m(msg("Or type a custom answer"))
-                    }
-                    onTextChanged={(change) =>
-                      setUserInputCustomAnswer(props.threadRef, request, question, change.text)
-                    }
-                    layout={{
-                      minHeight: 48,
-                      maxHeight: 140,
-                      height: undefined,
-                      paddingLeft: 14,
-                      paddingRight: 14,
-                      paddingTop: 12,
-                      paddingBottom: 12,
-                      borderWidth: 1,
-                    }}
-                    style={{
-                      background: theme.inputBackground,
-                      cornerRadius: 16,
-                      borderColor: theme.inputBorder,
-                    }}
+                  <AnswerField
+                    threadRef={props.threadRef}
+                    request={request}
+                    question={question}
+                    value={draft?.customAnswer ?? ""}
+                    disabled={disabled || !props.canOperate}
                   />
                 ) : null}
               </QuestionLayout>

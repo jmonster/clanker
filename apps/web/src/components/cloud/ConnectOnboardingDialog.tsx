@@ -22,6 +22,7 @@ import { isRestoredAccount } from "~/cloud/managedAuth";
 import { useManagedTunnelUsage } from "~/cloud/managedRelayState";
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { useCloudLinkController } from "~/cloud/useCloudLinkController";
+import { useRelaysAgentActivity } from "~/cloud/useRelaysAgentActivity";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useUpdatePrimarySettings } from "~/hooks/useSettings";
 import { isHostedStaticApp } from "~/hostedPairing";
@@ -119,7 +120,9 @@ function ConfiguredConnectOnboardingDialog() {
   const [openForAccount, setOpenForAccount] = useState<string | null>(null);
   const [step, setStep] = useState<OnboardingStep>("devices");
   const [exposeEnvironment, setExposeEnvironment] = useState(true);
-  const [publishAgentActivity, setPublishAgentActivity] = useState(true);
+  const [publishPreference, setPublishAgentActivity] = useState(true);
+  const relaysAgentActivity = useRelaysAgentActivity(primaryEnvironmentId);
+  const publishAgentActivity = relaysAgentActivity && publishPreference;
   const [requireDeviceApproval, setRequireDeviceApproval] = useState(false);
   const [dontShowAgain, setDontShowAgain] = useState(false);
   const [isApplying, setIsApplying] = useState(false);
@@ -285,7 +288,7 @@ function ConfiguredConnectOnboardingDialog() {
           {step === "publish" ? (
             <PublishStep
               exposeEnvironment={exposeEnvironment}
-              publishAgentActivity={publishAgentActivity}
+              publishAgentActivity={relaysAgentActivity ? publishAgentActivity : null}
               requireDeviceApproval={
                 canRequireDeviceApproval ? requireDeviceApproval || deviceApprovalRequired : null
               }
@@ -361,7 +364,8 @@ function PublishStep({
   onPublishAgentActivityChange,
 }: {
   readonly exposeEnvironment: boolean;
-  readonly publishAgentActivity: boolean;
+  /** Null when phones hear of activity without T3 Connect. */
+  readonly publishAgentActivity: boolean | null;
   /** Null when this session cannot change who may connect. */
   readonly requireDeviceApproval: boolean | null;
   readonly requireDeviceApprovalLocked: boolean;
@@ -384,13 +388,15 @@ function PublishStep({
           disabled={disabled}
           onCheckedChange={onExposeEnvironmentChange}
         />
-        <OnboardingToggleRow
-          title={gt`Publish agent activity`}
-          description={gt`Send activity from this environment to your mobile clients for push notifications and Live Activities.`}
-          checked={publishAgentActivity}
-          disabled={disabled}
-          onCheckedChange={onPublishAgentActivityChange}
-        />
+        {publishAgentActivity !== null ? (
+          <OnboardingToggleRow
+            title={gt`Publish agent activity`}
+            description={gt`Send activity from this environment to your mobile clients for push notifications and Live Activities.`}
+            checked={publishAgentActivity}
+            disabled={disabled}
+            onCheckedChange={onPublishAgentActivityChange}
+          />
+        ) : null}
         {requireDeviceApproval !== null ? (
           <OnboardingToggleRow
             title={gt`Require approval for new devices`}

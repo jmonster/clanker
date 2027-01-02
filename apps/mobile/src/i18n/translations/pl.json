@@ -211,7 +211,6 @@
   "3b7695a8c8d2065b": "Opcje karty przeglądarki",
   "3551bb2834c95a71": "środowisko",
   "b55a46e7bc8068f6": [["environment"], " nie udostępnia swojego localhostu"],
-  "82bcca755b3375da": "Tunel podglądu jest tam wyłączony, więc jego lokalne serwery otwierają się tylko w przesyłanej przeglądarce.",
   "02149a5e94cf92b9": "To urządzenie nie może otwierać stron localhost",
   "01e9eeba94f16e47": [["reason"], " Nadal możesz używać przesyłanej przeglądarki dla tej karty."],
   "dfeb121b3d5b58c6": ["Zaktualizuj T3 Code na ", ["environment"]],
@@ -9229,5 +9228,17 @@
   "00e8746cfe4a11b9": "Pokazuj kontekst czatu i swoje limity jako pierścienie obok czatu zamiast na karcie Użycie.",
   "fd5d01373de449d1": "pierścienie użycia",
   "4ba59d313d036d4a": "okno kontekstu",
-  "000eb0d8ff801e9b": "Kontekst"
+  "000eb0d8ff801e9b": "Kontekst",
+  "99f491e8b97261e5": [["device"], " chce połączyć się z ", ["environment"]],
+  "1c97b3d8c8480558": "To urządzenie używa Twojego konta Apple. Zezwól tylko wtedy, gdy należy do Ciebie i właśnie je konfigurujesz.",
+  "05425a159dd17a57": ["Połączono ", ["device"], " z ", ["environment"]],
+  "8dc9d1d19d827a9f": "To urządzenie używa Twojego konta Apple. Jeśli go nie znasz, usuń je tutaj i ze swojego konta Apple.",
+  "bef242d18d0f656c": "To moje",
+  "0b20b7d09f0ba52a": "Nie udało się zmienić Pixel Brite Link",
+  "dec1f3dccd4df42d": "Włącz tam w ustawieniach „Otwieranie lokalnych serwerów na innych urządzeniach” lub użyj przesyłanej przeglądarki.",
+  "031e5f4c8dbe8420": "Włącz Pixel Brite Link w ustawieniach na Macu. To urządzenie połączy się wtedy samo.",
+  "169fddc1780b0492": "iCloud",
+  "ba693faa2f289433": "Synchronizuj ustawienia przez iCloud",
+  "1a9a204f940a5f6b": "Ustawienia na tym urządzeniu są takie same jak na Twoich innych Macach, iPhone’ach i iPadach. Wyłącz, aby to urządzenie miało własne. Po ponownym włączeniu zastąpią je ustawienia z innych urządzeń.",
+  "6a8eb002d70c2a5f": "Domyślny model"
 }

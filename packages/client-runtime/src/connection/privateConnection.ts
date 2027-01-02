@@ -24,6 +24,8 @@ export interface PrivateConnectionLinks {
     invitation: string,
   ) => Promise<{ readonly port: number; readonly welcome: string }>;
   readonly remove: (port: number) => Promise<void>;
+  /** Tells every link a machine's present relays. The links to other machines ignore them. */
+  readonly update: (invitation: string) => Promise<void>;
 }
 
 export class PrivateConnectionJoinError extends Schema.TaggedError<PrivateConnectionJoinError>()(
@@ -116,5 +118,7 @@ export const make = (links: PrivateConnectionLinks | null) => {
     }),
   );
 
-  return { isAvailable: links !== null, pair, layerCleanup };
+  const update = (invitation: string) => Effect.promise(async () => links?.update(invitation));
+
+  return { isAvailable: links !== null, pair, update, layerCleanup };
 };

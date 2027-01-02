@@ -230,6 +230,19 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     join: (invitation) =>
       ipcRenderer.invoke(IpcChannels.JOIN_PRIVATE_CONNECTION_CHANNEL, invitation),
     remove: (port) => ipcRenderer.invoke(IpcChannels.REMOVE_PRIVATE_CONNECTION_CHANNEL, port),
+    update: (invitation) =>
+      ipcRenderer.invoke(IpcChannels.UPDATE_PRIVATE_CONNECTION_CHANNEL, invitation),
+  },
+  getPrivateConnectionPasses: () =>
+    ipcRenderer.invoke(IpcChannels.GET_PRIVATE_CONNECTION_PASSES_CHANNEL),
+  getSharedSettings: () => ipcRenderer.invoke(IpcChannels.GET_SHARED_SETTINGS_CHANNEL),
+  shareSettings: (copy) => ipcRenderer.invoke(IpcChannels.SHARE_SETTINGS_CHANNEL, copy),
+  onSharedItemsChange: (listener) => {
+    const wrappedListener = (_event: Electron.IpcRendererEvent, kind: string) => listener(kind);
+    ipcRenderer.on(IpcChannels.SHARED_ITEMS_CHANGE_CHANNEL, wrappedListener);
+    return () => {
+      ipcRenderer.removeListener(IpcChannels.SHARED_ITEMS_CHANGE_CHANNEL, wrappedListener);
+    };
   },
   discoverSshHosts: () => ipcRenderer.invoke(IpcChannels.DISCOVER_SSH_HOSTS_CHANNEL),
   resolveSshHost: (alias) => ipcRenderer.invoke(IpcChannels.RESOLVE_SSH_HOST_CHANNEL, alias),

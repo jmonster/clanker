@@ -211,7 +211,6 @@
   "3b7695a8c8d2065b": "Opciones de la pestaña del navegador",
   "3551bb2834c95a71": "el entorno",
   "b55a46e7bc8068f6": [["environment"], " no comparte su localhost"],
-  "82bcca755b3375da": "El túnel de vista previa está desactivado allí, así que sus servidores locales solo se abren en el navegador transmitido.",
   "02149a5e94cf92b9": "Este dispositivo no puede abrir páginas de localhost",
   "01e9eeba94f16e47": [["reason"], " Aún puedes usar el navegador transmitido para esta pestaña."],
   "dfeb121b3d5b58c6": ["Actualiza T3 Code en ", ["environment"]],
@@ -8587,5 +8586,17 @@
   "00e8746cfe4a11b9": "Muestra el contexto del chat y tus límites como anillos junto al chat en lugar de en la pestaña Uso.",
   "fd5d01373de449d1": "anillos de uso",
   "4ba59d313d036d4a": "ventana de contexto",
-  "000eb0d8ff801e9b": "Contexto"
+  "000eb0d8ff801e9b": "Contexto",
+  "99f491e8b97261e5": [["device"], " quiere conectarse a ", ["environment"]],
+  "1c97b3d8c8480558": "Usa tu cuenta de Apple. Permítelo solo si es tuyo y lo estás configurando ahora.",
+  "05425a159dd17a57": [["device"], " se ha conectado a ", ["environment"]],
+  "8dc9d1d19d827a9f": "Usa tu cuenta de Apple. Si no lo reconoces, quítalo aquí y de tu cuenta de Apple.",
+  "bef242d18d0f656c": "Es mío",
+  "0b20b7d09f0ba52a": "No se pudo cambiar Pixel Brite Link",
+  "dec1f3dccd4df42d": "Activa «Abrir servidores locales en otros dispositivos» en sus ajustes o usa el navegador transmitido.",
+  "031e5f4c8dbe8420": "Activa Pixel Brite Link en los ajustes de tu Mac. Después, este dispositivo se conecta solo.",
+  "169fddc1780b0492": "iCloud",
+  "ba693faa2f289433": "Sincronizar los ajustes con iCloud",
+  "1a9a204f940a5f6b": "Mantiene los ajustes de este dispositivo iguales a los de tus otros Mac, iPhone y iPad. Desactívalo para que este dispositivo tenga los suyos. Cuando vuelvas a activarlo, los ajustes de tus otros dispositivos los reemplazarán.",
+  "6a8eb002d70c2a5f": "Modelo predeterminado"
 }

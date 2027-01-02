@@ -1,0 +1,19 @@
+diff --git a/ios/FrameRate/FrameRateMonitor.swift b/ios/FrameRate/FrameRateMonitor.swift
+--- a/ios/FrameRate/FrameRateMonitor.swift
++++ b/ios/FrameRate/FrameRateMonitor.swift
+@@ -1,5 +1,7 @@
+ // Copyright 2025-present 650 Industries. All rights reserved.
+ 
++import Foundation
++
+ /// A singleton monitor that owns the display link and fans out frame updates
+ /// to all registered `FrameMetricsRecorder` instances. The display link is
+ /// automatically started when the first recorder is added and stopped when the last is removed.
+@@ -13,6 +15,7 @@
+   private init() {}
+ 
+   func addRecorder(_ recorder: FrameMetricsRecorder) {
++    if Bundle.main.object(forInfoDictionaryKey: "ExpoFrameMetricsEnabled") as? Bool == false { return }
+     recorders.append(WeakRecorder(recorder))
+     startMonitoringIfNeeded()
+   }

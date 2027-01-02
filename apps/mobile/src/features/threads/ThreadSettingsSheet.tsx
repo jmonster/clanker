@@ -126,6 +126,7 @@ import {
   providerSectionIsCollapsed,
 } from "./thread-settings-sheet-state";
 import { formatProviderUpdateRequiredNotice } from "@t3tools/client-runtime/providerUpdateRequiredModels";
+import type { ModelSettingChoice } from "@t3tools/client-runtime/settings-models";
 import type { MessageResolver } from "../../i18n/messages";
 
 /** Keep measured size changes stable; let catalog mutations return underflowing filtered lists to the top. */
@@ -298,6 +299,7 @@ function SwitchRow(props: {
 
 type ThreadSettingsSessionProps = {
   readonly environmentId: EnvironmentId | null;
+  readonly refreshEnvironments?: readonly EnvironmentId[];
   readonly projectId: ProjectId | null;
   readonly cwd: string | null;
   readonly lockedProviderInstanceId?: ProviderInstanceId;
@@ -317,14 +319,8 @@ type ThreadSettingsSessionProps = {
   readonly onUpdateRuntimeMode?: (mode: RuntimeMode) => void;
   /** Lists only models that can write text such as titles. */
   readonly textGeneration?: boolean;
-  /** A first row for choosing no model. */
-  readonly noModel?: NoModelChoice;
-};
-
-type NoModelChoice = {
-  readonly label: string;
-  readonly selected: boolean;
-  readonly onSelect: () => void;
+  readonly modelChoices?: readonly ModelSettingChoice[];
+  readonly onSelectModelChoice?: (id: ModelSettingChoice["id"]) => void;
 };
 
 /** The composer draft the sheet edits: the thread's own, or a queued message being edited. */
@@ -336,6 +332,7 @@ export type ExistingThreadSettingsRouteParams = {
 
 type ThreadSettingsSessionValue = {
   readonly environmentId: EnvironmentId | null;
+  readonly refreshEnvironments: readonly EnvironmentId[];
   readonly providerInstanceId?: ProviderInstanceId;
   readonly providerGroups: ReadonlyArray<ProviderGroup>;
   readonly favoriteKeys: ReadonlySet<string>;
@@ -344,7 +341,8 @@ type ThreadSettingsSessionValue = {
   readonly runtimeMode: RuntimeMode | undefined;
   readonly runtimeModeChoices: ReadonlyArray<RuntimeModeChoice>;
   readonly onUpdateRuntimeMode: ((mode: RuntimeMode) => void) | undefined;
-  readonly noModel: NoModelChoice | undefined;
+  readonly modelChoices: readonly ModelSettingChoice[];
+  readonly selectModelChoice: (id: ModelSettingChoice["id"]) => void;
   readonly displayedDescriptors: ReadonlyArray<ProviderOptionDescriptor>;
   readonly promptTraits: ReturnType<typeof getPromptControlledTraits>;
   readonly displayedModelSelection: ModelSelection | null;
@@ -621,18 +619,17 @@ function ThreadSettingsSessionProvider(
 
   const value = {
     environmentId,
+    refreshEnvironments: props.refreshEnvironments ?? (environmentId ? [environmentId] : []),
     ...(providerInstanceId ? { providerInstanceId } : {}),
     providerGroups,
     runtimeMode: compatibleRuntimeMode,
     runtimeModeChoices,
     onUpdateRuntimeMode: props.onUpdateRuntimeMode,
-    noModel: props.noModel && {
-      ...props.noModel,
-      onSelect: () => {
-        void Haptics.selectionAsync();
-        props.noModel?.onSelect();
-        props.onClose();
-      },
+    modelChoices: props.modelChoices ?? [],
+    selectModelChoice: (id: ModelSettingChoice["id"]) => {
+      void Haptics.selectionAsync();
+      props.onSelectModelChoice?.(id);
+      props.onClose();
     },
     displayedDescriptors,
     promptTraits,
@@ -714,7 +711,7 @@ type ThreadSettingsCatalogItem =
       readonly kind: "empty";
       readonly key: "empty";
     }
-  | { readonly kind: "noModel"; readonly key: "noModel"; readonly choice: NoModelChoice }
+  | { readonly kind: "modelChoice"; readonly key: string; readonly choice: ModelSettingChoice }
   | {
       readonly kind: "options";
       readonly key: "options";
@@ -740,7 +737,8 @@ function ThreadSettingsModelListRow(props: {
   );
 }
 
-function NoModelRow({ choice }: { readonly choice: NoModelChoice }) {
+function ModelChoiceRow({ choice }: { readonly choice: ModelSettingChoice }) {
+  const session = useThreadSettingsSession();
   return (
     <Pressable
       accessibilityRole="radio"
@@ -750,7 +748,7 @@ function NoModelRow({ choice }: { readonly choice: NoModelChoice }) {
         "mx-[8px] mb-[2px] min-h-[48px] flex-row items-center gap-[8px] rounded-xl px-[12px] active:opacity-70 android:min-h-[56px]",
         choice.selected && "bg-grouped-card",
       )}
-      onPress={choice.onSelect}
+      onPress={() => session.selectModelChoice(choice.id)}
     >
       {Platform.OS === "android" ? <RadioIndicator selected={choice.selected} /> : null}
       <Text
@@ -857,8 +855,10 @@ function buildThreadSettingsCatalogItems(
   const searching = session.searchQuery.trim().length > 0;
   const groups = session.providerGroups;
   const items: ThreadSettingsCatalogItem[] = [];
-  if (!searching && session.noModel) {
-    items.push({ kind: "noModel", key: "noModel", choice: session.noModel });
+  if (!searching) {
+    for (const choice of session.modelChoices) {
+      items.push({ kind: "modelChoice", key: `choice:${choice.id}`, choice });
+    }
   }
   if (searching || session.rail === FAVORITES_SECTION_KEY) {
     const models = searching
@@ -896,7 +896,7 @@ function buildThreadSettingsCatalogItems(
       if (text) items.push({ kind: "notice", key: `notice:${group.providerKey}`, text });
     }
   }
-  if (!items.some((item) => item.kind !== "header" && item.kind !== "noModel"))
+  if (!items.some((item) => item.kind !== "header" && item.kind !== "modelChoice"))
     return [...items, { kind: "empty", key: "empty" }];
   return items;
 }
@@ -1151,27 +1151,26 @@ function ThreadSettingsMainContent(props: {
   }, []);
   const [isRefreshingProviders, setIsRefreshingProviders] = useState(false);
   const refreshProviders = () => {
-    if (!session.environmentId || isRefreshingProviders) return;
+    if (session.refreshEnvironments.length === 0 || isRefreshingProviders) return;
     setIsRefreshingProviders(true);
-    const environmentId = session.environmentId;
-    const workspaceScan = session.workspaceScan;
-    void refreshProviderCatalog(environmentId)
-      .then(async (result) => {
+    void Promise.all(
+      session.refreshEnvironments.map(async (environmentId) => {
+        const result = await refreshProviderCatalog(environmentId);
         // A project's own models are read per folder, so the machine refresh alone keeps them stale.
         // A failed folder read keeps its previous models and retries, so only the machine result alerts.
-        if (result._tag === "Success" && workspaceScan) {
+        if (result._tag === "Success" && session.workspaceScan) {
           await refreshProvidersCommand({
             environmentId,
-            input: { ...workspaceScan, fresh: true },
+            input: { ...session.workspaceScan, fresh: true },
           });
         }
         return result;
-      })
-      .then((result) => {
-        setIsRefreshingProviders(false);
-        const error = providerCatalogRefreshError(result, m);
-        if (error) Dialog.alert(gt`Could not refresh models`, error);
-      });
+      }),
+    ).then((results) => {
+      setIsRefreshingProviders(false);
+      const error = results.map((result) => providerCatalogRefreshError(result, m)).find(Boolean);
+      if (error) Dialog.alert(gt`Could not refresh models`, error);
+    });
   };
   const [listLoaded, setListLoaded] = useState(false);
   // Android can drop the first frame of a reduced-motion fade, leaving rows invisible.
@@ -1250,7 +1249,7 @@ function ThreadSettingsMainContent(props: {
     if (item.kind === "model") {
       return <ThreadSettingsModelListRow option={item.option} showProvider={item.showProvider} />;
     }
-    if (item.kind === "noModel") return <NoModelRow choice={item.choice} />;
+    if (item.kind === "modelChoice") return <ModelChoiceRow choice={item.choice} />;
     if (item.kind === "notice") {
       return <Text className="mx-8 mt-2 text-xs text-foreground-muted">{item.text}</Text>;
     }
@@ -1302,7 +1301,7 @@ function ThreadSettingsMainContent(props: {
               maintainVisibleContentPosition={THREAD_SETTINGS_MAINTAIN_VISIBLE_CONTENT_POSITION}
               recycleItems
               refreshControl={
-                session.environmentId ? (
+                session.refreshEnvironments.length > 0 ? (
                   <RefreshControl refreshing={isRefreshingProviders} onRefresh={refreshProviders} />
                 ) : undefined
               }

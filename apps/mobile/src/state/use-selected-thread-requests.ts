@@ -73,6 +73,24 @@ function seededDraft(
   return seedUserInputDraftAnswers([question], drafts ?? {})[question.id];
 }
 
+export function readUserInputCustomAnswer(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  requestId: RuntimeRequestId,
+  question: ThreadUserInputQuestion,
+) {
+  const pending = appAtomRegistry.get(
+    environmentThreadDetails.pendingRequestsAtom({ environmentId, threadId }),
+  );
+  if (pending && !pending.userInputs.some((request) => request.requestId === requestId))
+    return null;
+  const key = userInputDraftKey(environmentId, threadId, requestId);
+  return (
+    seededDraft(appAtomRegistry.get(userInputDraftsByRequestKeyAtom)[key], question)
+      ?.customAnswer ?? ""
+  );
+}
+
 /** Returns the typed answer text the option replaced, "" when none. */
 function setUserInputDraftOption(
   requestKey: string,

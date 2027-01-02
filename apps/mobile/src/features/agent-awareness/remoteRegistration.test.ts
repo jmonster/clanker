@@ -173,7 +173,7 @@ vi.mock("expo-crypto", () => ({
 vi.mock("expo", async () => {
   const { createNodeDpopKeysModule } = await import("../cloud/dpop.testing");
   const dpopKeys = createNodeDpopKeysModule();
-  return { requireNativeModule: () => dpopKeys };
+  return { requireNativeModule: () => dpopKeys, requireOptionalNativeModule: () => null };
 });
 
 vi.mock("expo-secure-store", () => ({

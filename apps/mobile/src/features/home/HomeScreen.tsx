@@ -134,6 +134,7 @@ import { FabTopContext, useFabScroll } from "./FabScrollContext";
 import { useAndroidFloatingTabs } from "../settings/appearance/AppearancePreferencesProvider";
 import { holdLaunchSplashForHomeRows, settleLaunchSplashHomeRows } from "./home-launch-splash";
 import {
+  OWN_KEYBOARD,
   useWorkspaceTabControls,
   useWorkspaceTabsSelector,
 } from "../layout/workspace/WorkspaceTabsContext";
@@ -1212,8 +1213,7 @@ export function HomeScreen(props: HomeScreenProps) {
                     : undefined
                 }
                 showsVerticalScrollIndicator={false}
-                keyboardDismissMode="on-drag"
-                keyboardShouldPersistTaps="handled"
+                {...(workspace?.listKeyboard ?? OWN_KEYBOARD)}
                 {...scrollGateHandlers}
                 scrollEventThrottle={16}
                 contentContainerStyle={{

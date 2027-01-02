@@ -431,6 +431,15 @@ export class ServerSettingsService extends Context.Service<
       update: (current: ProjectSettingsOverrides | undefined) => ProjectSettingsOverrides,
       patch?: ProjectSettingsOverrides,
     ) => Effect.Effect<ServerSettings, ServerSettingsError>;
+    /** The settings as they are saved, for the user's other Macs. Absent in tests. */
+    readonly saved?: {
+      /** Before policy and fallbacks. They hold every secret. */
+      readonly get: Effect.Effect<ServerSettings, ServerSettingsError>;
+      /** Sets these whole, where a patch would merge some of them into what is there. */
+      readonly replace: (
+        values: Partial<ServerSettings>,
+      ) => Effect.Effect<ServerSettings, ServerSettingsError>;
+    };
 
     /** `requireDecoded` fails where reads give defaults or leave out an instance with a bad key. */
     readonly withSettingsSnapshot: <A, E, R>(
@@ -2066,6 +2075,13 @@ const make = Effect.gen(function* () {
         (current) =>
           Effect.succeed(applyProjectSettingsOverridesUpdate(current, projectId, update)),
       ),
+    saved: {
+      get: writeSemaphore.withPermits(1)(
+        getSettingsFromCache.pipe(Effect.flatMap(materializeSettingsSecrets)),
+      ),
+      replace: (values) =>
+        updateAndPersistSettings({}, (current) => Effect.succeed({ ...current, ...values })),
+    },
     withSettingsSnapshot,
     get streamChanges() {
       return Stream.fromPubSub(changesPubSub);

@@ -2,13 +2,16 @@ import { useAtomValue } from "@effect/atom-react";
 import { type StaticScreenProps, useNavigation } from "@react-navigation/native";
 import {
   describeModelSetting,
+  modelSettingCatalog,
+  modelSettingChoices,
+  modelSettingInherits,
   type ModelSettingKey,
   offersPickedModel,
   skipTargetsWithoutModel,
   textGenerationConfig,
-  UNSET_MODEL_LABELS,
   unsetModelSetting,
 } from "@t3tools/client-runtime/settings-models";
+import { AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { useGT, useMessages } from "gt-react-native";
 import * as Equal from "effect/Equal";
@@ -17,10 +20,12 @@ import { useRef, useState } from "react";
 import type { AppSymbolName } from "../../components/ui/AppSymbol";
 import * as Dialog from "../../components/ui/Dialog";
 import { ListRow } from "../../components/ui/ListRow";
-import { buildModelOptions, groupByProvider } from "../../lib/modelOptions";
+import { buildModelOptions, groupByProvider, serverConfigForCwd } from "../../lib/modelOptions";
 import { environmentServerConfigsAtom } from "../../state/server";
+import { useEnvironmentsWithScope } from "../../state/session";
 import { ThreadSettingsPickerScreen } from "../threads/ThreadSettingsSheet";
 import {
+  planMobileScopedSettingsClear,
   planServerSettingsWrites,
   type ScopedMobileSettingsTarget,
 } from "./settings-scoped-server";
@@ -29,13 +34,20 @@ import { useSettingsWriter } from "./useSettingsWriter";
 
 function useModelSettingTargets(targets: readonly ScopedMobileSettingsTarget[]) {
   const configs = useAtomValue(environmentServerConfigsAtom);
-  return targets.map(({ environment, projectId, settings }) => ({
-    environmentId: environment.environmentId,
-    label: environment.label,
-    projectId,
-    settings,
-    providers: configs.get(environment.environmentId)?.providers ?? null,
-  }));
+  return targets.map(({ environment, projectId, settings, workspaceRoot }) => {
+    const config = serverConfigForCwd(
+      configs.get(environment.environmentId),
+      workspaceRoot ?? null,
+    );
+    return {
+      environmentId: environment.environmentId,
+      label: environment.label,
+      projectId,
+      settings,
+      providers: config?.providers ?? null,
+      config,
+    };
+  });
 }
 
 /** The model saved on every target, opening the picker. */
@@ -73,13 +85,18 @@ export function SettingsModelRouteScreen({
   const gt = useGT();
   const m = useMessages();
   const navigation = useNavigation();
-  const configs = useAtomValue(environmentServerConfigsAtom);
-  const { targets, projectSelected } = useScopedSettingsTargets();
+  const { targets, projectSelected, canWriteSettings } = useScopedSettingsTargets();
   const modelTargets = useModelSettingTargets(targets);
   const saved = describeModelSetting(modelTargets, setting, m);
   const textGeneration = setting === "textGenerationModelSelection";
   const shown = targets[0];
   const shownModels = modelTargets[0];
+  const catalog =
+    setting === "defaultModelSelection"
+      ? modelSettingCatalog(modelTargets, ({ config, projectId }) =>
+          buildModelOptions(config, null, undefined, projectId),
+        )
+      : null;
   // Shown ahead of the server, so a second option changed right away builds on the first.
   const [picked, setPicked] = useState<{
     readonly selection: ModelSelection | null;
@@ -92,12 +109,13 @@ export function SettingsModelRouteScreen({
     modelTargets.every(
       (target) =>
         picked.keeps(target) ||
-        Equal.equals(target.settings[setting], picked.selection ?? unsetModelSetting(setting)),
+        (Equal.equals(target.settings[setting], picked.selection ?? unsetModelSetting(setting)) &&
+          !modelSettingInherits(target, setting)),
     )
   ) {
     setPicked(null);
   }
-  const selection = picked === null ? saved.selection : picked.selection;
+  const selection = picked === null ? (saved.inherited ? null : saved.selection) : picked.selection;
   const saving = useRef<Promise<unknown>>(Promise.resolve());
   const writeSettings = useSettingsWriter();
   const save = (next: ModelSelection | null) => {
@@ -105,11 +123,14 @@ export function SettingsModelRouteScreen({
       Dialog.alert(gt`The environment is not connected. Reconnect it and try again.`);
       return;
     }
+    if (!canWriteSettings) return;
     const { keeps, note } = skipTargetsWithoutModel(
       modelTargets,
       next === null || shownModels === undefined
         ? () => true
-        : offersPickedModel({ shown: shownModels, selection: next, textGeneration }),
+        : catalog
+          ? (target) => catalog.offers(next, target)
+          : offersPickedModel({ shown: shownModels, selection: next, textGeneration }),
       m,
     );
     const pick = { selection: next, keeps, saved: false };
@@ -133,7 +154,19 @@ export function SettingsModelRouteScreen({
     });
   };
 
-  const environmentConfig = shown && configs.get(shown.environment.environmentId);
+  const inherit = () => {
+    if (!canWriteSettings) return;
+    saving.current = saving.current.then(() =>
+      writeSettings(targets, (current) =>
+        planMobileScopedSettingsClear(current, ["defaultModelSelection"]),
+      ),
+    );
+  };
+  const environmentConfig = shownModels?.config;
+  const refreshable = useEnvironmentsWithScope(
+    targets.map((target) => target.environment),
+    AuthOrchestrationReadScope,
+  );
   const config =
     textGeneration && environmentConfig
       ? textGenerationConfig(environmentConfig)
@@ -141,19 +174,29 @@ export function SettingsModelRouteScreen({
   const projectId = shown?.projectId ?? null;
   return (
     <ThreadSettingsPickerScreen
-      environmentId={shown?.environment.environmentId ?? null}
+      environmentId={
+        catalog && targets.length > 1 ? null : (shown?.environment.environmentId ?? null)
+      }
+      {...(catalog ? { refreshEnvironments: [...refreshable] } : {})}
       projectId={projectId}
-      cwd={null}
+      cwd={catalog && targets.length === 1 ? (shown?.workspaceRoot ?? null) : null}
       textGeneration={textGeneration}
-      providerGroups={groupByProvider(buildModelOptions(config, selection, undefined, projectId))}
+      providerGroups={groupByProvider(
+        catalog?.options ?? buildModelOptions(config, selection, undefined, projectId),
+      )}
       selectedModel={selection}
       prompt=""
       onPromptChange={() => {}}
-      noModel={{
-        label: m(UNSET_MODEL_LABELS[setting]),
-        selected: picked === null ? saved.unset : picked.selection === null,
-        onSelect: () => save(null),
-      }}
+      modelChoices={modelSettingChoices(
+        {
+          setting,
+          inherited: picked === null && saved.inherited,
+          unset: picked === null ? saved.unset : picked.selection === null,
+          canInherit: projectSelected && setting === "defaultModelSelection",
+        },
+        m,
+      )}
+      onSelectModelChoice={(id) => (id === "inherit" ? inherit() : save(null))}
       onSelectModel={(option) => save(option.selection)}
       onUpdateOptionSelections={(options) => {
         if (selection) save({ ...selection, options });

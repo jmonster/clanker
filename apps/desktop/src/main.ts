@@ -10,6 +10,8 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Version output must flush before Electron exits, without acquiring the runtime.
 import * as NodeFS from "node:fs";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The profile is prepared before Electron and the Effect runtime start.
+import * as NodeChildProcess from "node:child_process";
 import * as NodeOS from "node:os";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -98,6 +100,26 @@ if (process.argv.includes("--version")) {
     if (!(error instanceof Error) || !("code" in error) || error.code !== "EPIPE") throw error;
   }
   Electron.app.exit(0);
+}
+
+// Run before Clerk or Chromium can open the profile. Launching from Finder must be enough.
+if (
+  Electron.app.isPackaged &&
+  Effect.runSync(HostProcess.Platform) === "darwin" &&
+  !process.argv.includes("--version")
+) {
+  const helper = `${process.resourcesPath}/ClankerHelper.app/Contents/MacOS/ClankerHelper`;
+  // On a Mac that has T3 Code, the first launch offers to import its chats.
+  if (NodeChildProcess.spawnSync(helper, ["prepare"]).status !== 0) {
+    Electron.app.exit(1);
+    process.exit(1);
+  }
+  process.env.T3CODE_HOME = NodeOS.homedir() + "/.clanker";
+  process.env.CLANKER_HELPER = helper;
+  process.env.T3CODE_PIXELBRITE_LINK = `${process.resourcesPath}/pixelbrite-link`;
+  process.env.T3CODE_NEURAL_SPEECH = `${process.resourcesPath}/neural-speech`;
+  process.env.T3CODE_KOKORO_READER = `${process.resourcesPath}/kokoro-reader`;
+  process.env.T3CODE_DISABLE_AUTO_UPDATE = "1";
 }
 
 const layerDesktopEnvironment = Layer.unwrap(
