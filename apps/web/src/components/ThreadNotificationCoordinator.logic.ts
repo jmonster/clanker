@@ -3,11 +3,12 @@ import {
   type ThreadSnoozeShell,
 } from "@t3tools/client-runtime/state/thread-settled";
 
-export type ThreadNotificationKind = "input" | "completion";
+export type ThreadNotificationKind = "input" | "completion" | "message";
 
 export interface ThreadNotificationObservation {
   /** Status and request key, or status and run without a request, while the thread needs attention. */
   readonly attention: string | null;
+  readonly messageAt?: number | undefined;
   /** The pending request's id, when it has one; null whenever attention is. */
   readonly requestId: string | null;
   /** The thread is idle and its latest run completed. */
@@ -89,6 +90,14 @@ export function createThreadNotificationGate<Key>(
       // The grace survives updates that keep the wake's completion; anything else cancels it.
       const pending = releases.get(key);
       const silenced = options.archived || options.quiet || options.snoozed;
+      // Live message events also create new rows. Initial inbox snapshots omit this marker.
+      if (next.messageAt !== undefined) {
+        if (next.messageAt > (handled.get(key) ?? -Infinity)) {
+          handled.set(key, next.messageAt);
+          if (!silenced) notify(key, "message");
+        }
+        return;
+      }
       if (pending?.at === next.completedAt && !silenced) {
         if (pending.timer === undefined) release(key, pending.at);
         return;

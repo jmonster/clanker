@@ -8,7 +8,10 @@ import {
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
-
+import * as Stream from "effect/Stream";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import { ThreadManagementService } from "../orchestration-v2/ThreadManagementService.ts";
+import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
 import * as ClankerHelper from "./ClankerHelper.ts";
 
 /** Tells the user's phones about a thread, in place of T3's relay. Undefined off the Mac. */
@@ -34,6 +37,39 @@ export const makePublish = Effect.gen(function* () {
       sending.withPermit,
     );
 
+  const messages = helper.conversations?.messengerAlerts;
+  if (messages) {
+    const threads = yield* ThreadManagementService;
+    const environmentId = yield* (yield* ServerEnvironment.ServerEnvironmentIdentity)
+      .getEnvironmentId;
+    yield* messages.pipe(
+      Stream.runForEach((batch) =>
+        Effect.forEach(
+          batch,
+          Effect.fnUntraced(
+            function* ({ threadId, at }) {
+              const shell = yield* threads.getThreadShell(threadId);
+              if (
+                shell &&
+                (shell.archivedAt ||
+                  isSnoozed(shell, at) ||
+                  (shell.lastVisitedAt?.epochMilliseconds ?? 0) >= at)
+              )
+                return;
+              yield* send({
+                environmentId,
+                alert: { threadId, phase: "messenger" },
+                activity: null,
+              });
+            },
+            Effect.catch(() => Effect.logWarning("Could not check conversation alert settings.")),
+          ),
+          { discard: true },
+        ),
+      ),
+      Effect.forkScoped,
+    );
+  }
   // Each Mac has one card. Sample the latest state once per burst, including when
   // every running thread renews its lease at the same time.
   const updateCard = Effect.fn("ClankerAlerts.updateCard")(function* (

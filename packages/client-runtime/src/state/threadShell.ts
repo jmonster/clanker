@@ -8,6 +8,10 @@ import {
   type OrchestrationV2ThreadShell,
   isListedThreadLineage,
   isOrchestrationV2WorkActive,
+  isProviderConversation,
+  conversationRoute,
+  conversationSettleHolds,
+  messengerRoute,
   isProviderNativeSubagentThread,
 } from "@t3tools/contracts/orchestrationV2";
 import { requestOutlivesRun } from "@t3tools/shared/agentAwareness";
@@ -28,7 +32,12 @@ import {
   threadRuntimeIsActive,
 } from "./models.ts";
 import { threadFamilyRead } from "./threadFamilies.ts";
-import { createListedThreadGroupsCache } from "./threadGroups.ts";
+import { deadlineStore, toServerClock } from "../clock.ts";
+import {
+  conversationGroup,
+  messengerGroup,
+  createListedThreadGroupsCache,
+} from "./threadGroups.ts";
 import { hasUnseenPermissionDenial } from "./threadSettled.ts";
 import { hiddenThreadKeys, NO_HIDDEN_THREADS } from "./threadTagFilter.ts";
 import { type EnvironmentCatalogState, enabledEnvironmentIds } from "./connections.ts";
@@ -616,20 +625,61 @@ export function createEnvironmentThreadShellAtoms(input: {
   };
 
   // One copy for each thread, so rows keep their identity between snapshots.
-  const ungrouped = new WeakMap<OrchestrationV2ThreadShell, OrchestrationV2ThreadShell>();
+  const displayed = new WeakMap<OrchestrationV2ThreadShell, OrchestrationV2ThreadShell>();
   const environmentThreadsAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get): ReadonlyArray<OrchestrationV2ThreadShell> => {
       let threads = get(input.snapshotAtom(environmentId))?.threads ?? EMPTY_THREADS;
-      if (
-        !get(input.threadGroupsEnabledAtom(environmentId)) &&
-        threads.some((thread) => thread.group)
-      ) {
+      const showGroups = get(input.threadGroupsEnabledAtom(environmentId));
+      if (threads.some((t) => isProviderConversation(t.id) || (!showGroups && t.group))) {
+        const offset = toServerClock(environmentId, 0);
+        const now = DateTime.nowUnsafe().epochMilliseconds;
+        let next = Infinity;
+        threads = threads.filter(
+          (thread) => !isProviderConversation(thread.id) || thread.latestUserMessageAt !== null,
+        );
+        const activityOf = (thread: OrchestrationV2ThreadShell) =>
+          thread.latestUserMessageAt ?? thread.updatedAt;
+        const settledByHand = (thread: OrchestrationV2ThreadShell) =>
+          conversationSettleHolds(thread, activityOf(thread));
+        // The latest chat of each service stays listed however old it is: the service's heading
+        // holds the only New message button, and a heading needs a row.
+        const latest = new Map<string, OrchestrationV2ThreadShell>();
+        for (const thread of threads) {
+          if (!isProviderConversation(thread.id) || settledByHand(thread)) continue;
+          const prior = latest.get(thread.projectId);
+          if (!prior || activityOf(thread).epochMilliseconds > activityOf(prior).epochMilliseconds)
+            latest.set(thread.projectId, thread);
+        }
         threads = threads.map((thread) => {
-          if (!thread.group) return thread;
-          let copy = ungrouped.get(thread);
-          if (!copy) ungrouped.set(thread, (copy = { ...thread, group: null }));
+          if (isProviderConversation(thread.id)) {
+            const activity = activityOf(thread);
+            const deadline = activity.epochMilliseconds + 5 * 86_400_000 - offset;
+            const auto = thread.pinnedAt == null && thread.autoSettleDisabledAt == null;
+            const expired = auto && deadline <= now;
+            const quiet =
+              settledByHand(thread) || (expired && latest.get(thread.projectId) !== thread);
+            if (auto && !expired && !settledByHand(thread)) next = Math.min(next, deadline);
+            const settledOverride = quiet ? "settled" : null;
+            const cached = displayed.get(thread);
+            if (cached?.settledOverride === settledOverride) return cached;
+            const row: OrchestrationV2ThreadShell = {
+              ...thread,
+              group: messengerRoute(thread.id) ? messengerGroup : conversationGroup,
+              settledOverride,
+              updatedAt: activity,
+              settledAt: quiet ? (thread.settledAt ?? activity) : null,
+            };
+            displayed.set(thread, row);
+            return row;
+          }
+          if (showGroups || !thread.group) return thread;
+          let copy = displayed.get(thread);
+          if (!copy) displayed.set(thread, (copy = { ...thread, group: null }));
           return copy;
         });
+        if (next !== Infinity) {
+          get.addFinalizer(deadlineStore(next).subscribe(() => get.refreshSelf()));
+        }
       }
       // A family changes the list and its visibility filter together. Publish inside
       // the batch so subscribers never see new children with the old hidden keys.
@@ -1208,17 +1258,50 @@ export function createEnvironmentThreadShellAtoms(input: {
         hiddenTags: get(input.hiddenThreadTagsAtom(environmentId)),
       }),
     );
-    // Read shells only while some environment hides tags, so streaming ticks cost nothing otherwise.
-    if (!environments.some((environment) => environment.hiddenTags !== null)) {
+    if (
+      environments.length < 2 &&
+      !environments.some((environment) => environment.hiddenTags !== null)
+    ) {
       previousHiddenThreadKeys = NO_HIDDEN_THREADS;
       return NO_HIDDEN_THREADS;
     }
-    const next = hiddenThreadKeys(
-      environments.map((environment) => ({
-        ...environment,
-        threads: get(environmentThreadsAtom(environment.environmentId)),
-      })),
-    );
+    const sources = environments.map((environment) => ({
+      ...environment,
+      threads: get(environmentThreadsAtom(environment.environmentId)),
+    }));
+    const next = new Set(hiddenThreadKeys(sources));
+    // Chat row numbers are local. Only a shared Apple conversation UUID
+    // identifies a mirror. Keep both source rows available to their outboxes.
+    if (sources.length > 1) {
+      const routes = new Map<
+        string,
+        { key: string; live: boolean; thread: OrchestrationV2ThreadShell }
+      >();
+      for (const { environmentId, threads } of sources) {
+        const live = get(input.connectionPhaseAtom(environmentId)) === "connected";
+        for (const thread of threads) {
+          if (!isProviderConversation(thread.id)) continue;
+          const route = messengerRoute(thread.id)
+            ? thread.id
+            : conversationRoute(thread.id)?.[2]?.toLowerCase();
+          if (!route || route === "00000000-0000-0000-0000-000000000000") continue;
+          const key = threadKey({ environmentId, threadId: thread.id });
+          if (next.has(key)) continue;
+          const prior = routes.get(route);
+          if (prior) {
+            const prefer =
+              live !== prior.live
+                ? live
+                : Boolean(thread.pinnedAt) !== Boolean(prior.thread.pinnedAt)
+                  ? Boolean(thread.pinnedAt)
+                  : thread.updatedAt.epochMilliseconds > prior.thread.updatedAt.epochMilliseconds;
+            next.add(prefer ? prior.key : key);
+            if (!prefer) continue;
+          }
+          routes.set(route, { key, live, thread });
+        }
+      }
+    }
     if (
       next.size === previousHiddenThreadKeys.size &&
       [...next].every((key) => previousHiddenThreadKeys.has(key))

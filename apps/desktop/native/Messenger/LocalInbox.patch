@@ -1,0 +1,160 @@
+--- core.go
++++ core.go
+@@ -331 +331,3 @@
+-	c.forgetAccount()
++	if c.selfID() != id64(ck.GetUserID()) {
++		c.forgetAccount()
++	}
+@@ -418 +419,0 @@
+-	delay := time.Second
+@@ -454,6 +455 @@
+-		// Until the next try, or sooner when the network comes back (reconnectNow).
+-		select {
+-		case <-time.After(delay):
+-		case <-c.retryNow:
+-		}
+-		delay = min(delay*2, 30*time.Second)
++		<-c.retryNow
+@@ -481 +476,0 @@
+-	go c.runPresenceStream(ctx, cli)
+@@ -558,3 +552,0 @@
+-		go c.reportAppState(ctx)
+-		go c.backfillThreads(ctx)
+-		go c.lookUpAllNames()
+@@ -563 +554,0 @@
+-		go c.reportAppState(ctx)
+--- threads.go
++++ threads.go
+@@ -28 +27,0 @@
+-		c.lookUpNames(t, conv)
+--- changes.go
++++ changes.go
+@@ -33 +32,0 @@
+-				c.lookUpNames(t, conv)
+--- meta.go
++++ meta.go
+@@ -4 +3,0 @@
+-	"context"
+@@ -144,4 +143 @@
+-		// The unencrypted chat an encrypted one replaced keeps its old theme.
+-		if t.FolderName != folderE2EECutover {
+-			c.noteTheme(c.threadID(t.ThreadKey), t.ThemeFbid, t.CustomEmoji)
+-		}
++
+@@ -152,4 +148 @@
+-		// Partial rows may leave the theme out.
+-		if t.ThemeFbid != 0 && t.FolderName != folderE2EECutover {
+-			c.noteTheme(c.threadID(t.ThreadKey), t.ThemeFbid, t.CustomEmoji)
+-		}
++
+@@ -159,17 +151,0 @@
+-	}
+-	// Someone changed the chat's theme (Unknown1 is the new theme's ID). Encrypted chats are
+-	// named by their web ID here.
+-	for _, t := range tbl.LSUpdateThreadTheme {
+-		id := c.threadID(t.ThreadKey)
+-		if userID := c.store.Get(kvWebMap + id); userID != "" {
+-			id = userID
+-		}
+-		c.log.Debug().Str("thread_id", id).Int64("unknown1", t.Unknown1).Int64("unknown2", t.Unknown2).Msg("Theme changed")
+-		if t.Unknown1 != 0 {
+-			c.noteTheme(id, t.Unknown1, c.store.Get(kvEmoji+id))
+-		} else if c.store.Get(kvWebTheme+id) == "" {
+-			c.setThreadTheme(id, nil, nil, c.store.Get(kvEmoji+id))
+-		}
+-		if thread := c.store.GetThread(id); thread != nil && !thread.Type.IsWhatsApp() && c.store.Get(kvWebTheme+id) == "" {
+-			go c.refreshTheme(context.Background(), id)
+-		}
+--- e2ee.go
++++ e2ee.go
+@@ -42,4 +41,0 @@
+-		if cli := c.e2eeClient(); cli != nil {
+-			// WhatsApp only delivers typing notifications while we're "available".
+-			go func() { _ = cli.SendPresence(context.Background(), waTypes.PresenceAvailable) }()
+-		}
+@@ -104 +99,0 @@
+-	var linkPicture string
+@@ -171 +165,0 @@
+-					linkPicture = link.ID
+@@ -233,8 +226,0 @@
+-	for _, attachment := range row.Attachments {
+-		if !historical && attachment.Kind == kindVideo && attachment.ThumbnailWA != nil && attachment.PreviewURL == "" {
+-			go c.loadVideoThumbnail(storedID, attachment.ID)
+-		}
+-	}
+-	if linkPicture != "" && !historical {
+-		go c.loadLinkPicture(row.ID, linkPicture)
+-	}
+--- rpc.go
++++ rpc.go
+@@ -270,0 +271,2 @@
++	case "messages.canFetchOlder":
++		return apiFetchOlderResult{HasMore: c.canFetchOlder(p.ThreadID)}, nil
+@@ -272 +274 @@
+-		return c.fetchOlder(p.ThreadID), nil
++		return c.fetchOlder(p.ThreadID)
+--- history.go
++++ history.go
+@@ -142,4 +142,4 @@
+-// fetchOlder loads one page of history before the oldest stored message from Messenger
+-// (synchronously, for search), and returns how many messages it added. A fetch already
+-// running for the chat (from scrolling back) is waited for, then this one goes on from there.
+-func (c *Core) fetchOlder(threadID string) apiFetchOlderResult {
++func (c *Core) fetchOlder(threadID string) (apiFetchOlderResult, error) {
++	if !c.canFetchOlder(threadID) {
++		return apiFetchOlderResult{}, nil
++	}
+@@ -147,6 +147,3 @@
+-	for wait := 0; c.canFetchOlder(threadID) && wait < 150; wait++ {
+-		refTs, refID := c.store.OldestMessage(threadID)
+-		if c.backfill(threadID, refTs, refID) {
+-			break
+-		}
+-		time.Sleep(200 * time.Millisecond)
++	refTs, refID := c.store.OldestMessage(threadID)
++	if err := c.backfill(threadID, refTs, refID); err != nil {
++		return apiFetchOlderResult{}, err
+@@ -155 +152 @@
+-	return apiFetchOlderResult{Fetched: fetched, HasMore: c.canFetchOlder(threadID)}
++	return apiFetchOlderResult{Fetched: fetched, HasMore: c.canFetchOlder(threadID)}, nil
+@@ -198,2 +195 @@
+-// Returns false without asking if a backfill of the chat is already running.
+-func (c *Core) backfill(threadID string, refTs int64, refID string) bool {
++func (c *Core) backfill(threadID string, refTs int64, refID string) error {
+@@ -203 +199 @@
+-		return false
++		return errNotConnected
+@@ -215 +211 @@
+-		return true
++		return errNotConnected
+@@ -229 +225 @@
+-		return true
++		return activityError
+@@ -247 +243 @@
+-		return true
++		return err
+@@ -262,2 +258,2 @@
+-	return true
+-}
++	return nil
++}
+--- send.go
++++ send.go
+@@ -258,0 +259,17 @@
++	// The upload path goes away once the caller receives our acknowledgement.
++	for i := range row.Attachments {
++		a := &row.Attachments[i]
++		if a.LocalPath == "" {
++			continue
++		}
++		ext := filepath.Ext(a.Filename)
++		if ext == "" {
++			ext = extensionFor(a.MimeType)
++		}
++		path := filepath.Join(c.mediaDir(), mediaFileBase(row.ID, a.ID)+ext)
++		if err := os.Link(a.LocalPath, path); err == nil {
++			a.LocalPath = path
++		} else {
++			a.LocalPath = ""
++		}
++	}

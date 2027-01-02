@@ -74,6 +74,8 @@ const FAMILY_CAPABILITIES = {
   shellOlderSettled: true,
 } as const;
 const SHELL_WIRE_FLAGS = {
+  includeConversations: true,
+  conversationChanges: true,
   compactShell: true,
   compactIds: true,
   acceptShellDeltas: true,

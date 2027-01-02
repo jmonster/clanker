@@ -5,8 +5,9 @@ import { Image } from "expo-image";
 import { memo, useLayoutEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ProjectIconOverride } from "@t3tools/contracts/project";
+import { conversationRoute } from "@t3tools/contracts/orchestrationV2";
+import { type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type ProjectIconOverride } from "@t3tools/contracts/project";
 import {
   getProjectFaviconCacheKey,
   getProjectFaviconResourceKey,
@@ -15,7 +16,7 @@ import {
 import { useAtomValue } from "@effect/atom-react";
 import * as Atom from "effect/reactivity/Atom";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
-import { projectFaviconUrlAtom } from "../state/assets";
+import { projectFaviconUrlAtom, useAssetUrl } from "../state/assets";
 import {
   countGlyphs,
   projectAutoMonogram,
@@ -183,6 +184,34 @@ export function ProjectIconGlyphView(props: {
         {glyph.text}
       </AppText>
     </View>
+  );
+}
+
+export function ConversationAvatar({
+  environmentId,
+  threadId,
+  title,
+  size,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId | undefined;
+  readonly title: string;
+  readonly size: number;
+}) {
+  const chat = threadId && conversationRoute(threadId)?.[1];
+  const url = useAssetUrl(
+    environmentId,
+    chat ? { _tag: "attachment", attachmentId: `imsg-avatar-${chat}` } : null,
+  );
+  const key = `${environmentId}:${threadId}`;
+  return (
+    <ProjectFaviconImage
+      key={key}
+      cacheKey={url ? key : null}
+      faviconUrl={url}
+      projectTitle={/^\+?\d+$/.test(title) ? title.slice(-2) : title}
+      size={size}
+    />
   );
 }
 

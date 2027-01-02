@@ -12,6 +12,35 @@ import {
 import type { EnvironmentThreadShell } from "./models.ts";
 import type { ThreadListSection } from "./threadList.ts";
 
+export const conversationGroup: ThreadGroup = {
+  id: "apple-messages",
+  name: "Apple Messages",
+  icon: { kind: "lucide", name: "message-circle", color: "green" },
+};
+
+export const messengerGroup: ThreadGroup = {
+  id: "facebook-messenger",
+  name: "Facebook Messenger",
+  icon: { kind: "lucide", name: "message-circle", color: "blue" },
+};
+
+export const isConversationGroup = (id: string | undefined) =>
+  id === conversationGroup.id || id === messengerGroup.id;
+
+export const conversationLayout = resolveSidebarRowLayout({
+  top: ["projectIcon", "title", "time"],
+  hidden: [
+    "projectName",
+    "environment",
+    "branch",
+    "terminals",
+    "pullRequest",
+    "issues",
+    "agents",
+    "subagents",
+  ],
+});
+
 type Grouped = { readonly group?: ThreadGroup | null | undefined };
 
 export function threadGroupIcons(threads: readonly Listed[]) {
@@ -280,7 +309,29 @@ export function threadGroupCollapsed(
 ) {
   return (
     (toggled?.has(threadGroupCollapseKey(section, groupId)) ?? false) !==
-    threadGroupStartsCollapsed(section)
+    (isConversationGroup(groupId) || threadGroupStartsCollapsed(section))
+  );
+}
+
+export function hasUnreadConversation(thread: EnvironmentThreadShell) {
+  const { conversationUnreadAt, lastVisitedAt } = thread.source;
+  return (
+    conversationUnreadAt !== undefined &&
+    (lastVisitedAt == null ||
+      conversationUnreadAt.epochMilliseconds > lastVisitedAt.epochMilliseconds)
+  );
+}
+
+export function visibleInCollapsedGroup(
+  thread: EnvironmentThreadShell,
+  section: ThreadListSection,
+  selected: boolean,
+) {
+  if (selected) return true;
+  if (!isConversationGroup(thread.group?.id)) return false;
+  return (
+    thread.pinnedAt != null ||
+    ((section === "active" || section === "pinned") && hasUnreadConversation(thread))
   );
 }
 
@@ -309,7 +360,13 @@ type Listed = Grouped & {
  */
 function listedThreadGroups(threads: readonly Listed[]): ThreadGroup[] {
   // A member that joined from an older client may lack the icon.
-  return [...threadGroups(threads.filter((thread) => thread.archivedAt === null)).values()]
+  return [
+    ...threadGroups(
+      threads.filter(
+        (thread) => thread.archivedAt === null && !isConversationGroup(thread.group?.id),
+      ),
+    ).values(),
+  ]
     .filter((members) => members.some((thread) => thread.settledOverride !== "settled"))
     .map((members) => (members.find((thread) => thread.group?.icon) ?? members[0]!).group!)
     .sort((a, b) => a.name.localeCompare(b.name));

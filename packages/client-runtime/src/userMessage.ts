@@ -13,6 +13,10 @@ import type {
   OrchestrationV2TurnItem,
   OrchestrationV2UserMessageInputIntent,
 } from "@t3tools/contracts/orchestrationV2";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { MessageLinkPreview } from "@t3tools/contracts/ipc";
+import type { MessageRecipient } from "@t3tools/contracts/rpc";
+import { messengerRoute, type ConversationParticipant } from "@t3tools/contracts/orchestrationV2";
 import {
   collectComposerContextReferences,
   isAttachmentOnlyBootstrapPrompt,
@@ -23,7 +27,198 @@ import { imageMimeType } from "@t3tools/shared/image";
 import { isFileQuoteReviewComment } from "@t3tools/shared/reviewCommentFormat";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { videoMimeType } from "@t3tools/shared/video";
-import { msg } from "gt-i18n";
+import { msg, type M } from "gt-i18n";
+import { isPublicFaviconHost } from "@t3tools/shared/hostClassification";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { persistQuery } from "./state/queryPersistence.ts";
+
+// Older Mac servers ignore the network selector and return Apple recipients.
+export function conversationRecipients(
+  matches: readonly MessageRecipient[] | null | undefined,
+  messenger: boolean,
+) {
+  return (matches ?? []).filter(
+    (item) => Boolean(item.threadId && messengerRoute(item.threadId)) === messenger,
+  );
+}
+
+export function messagesUrl(identifier?: string) {
+  return identifier ? `sms://open?groupid=${encodeURIComponent(identifier)}` : "sms:";
+}
+
+export function messageLinkUrl(text: string) {
+  const href = text.trim();
+  if (href.length > 4096 || !/^https?:\/\/\S+$/i.test(href)) return null;
+  try {
+    const url = new URL(href);
+    return !url.username && !url.password && isPublicFaviconHost(url.hostname) ? href : null;
+  } catch {
+    return null;
+  }
+}
+
+const messageLinkPersistence = persistQuery(MessageLinkPreview);
+const messageLinkCacheKey = (href: string) => `message-link:${href}`;
+const emptyLinkPreview = Atom.make<MessageLinkPreview | null>(null);
+type LinkPreviewKey = readonly [EnvironmentId, string];
+
+// Only a draft or an explicit send visits the site. History can read cards already on this device.
+export function makeMessageLinkPreviews<R, E>(
+  registry: AtomRegistry.AtomRegistry,
+  runtime: Atom.AtomRuntime<R, E>,
+  fetchPreview: (url: string) => Promise<MessageLinkPreview | null>,
+) {
+  const prepared = Atom.family((_key: LinkPreviewKey) =>
+    Atom.make<{
+      readonly preview: MessageLinkPreview | null;
+      readonly pending?: Promise<MessageLinkPreview | null>;
+    } | null>(null).pipe(Atom.setIdleTTL(300_000)),
+  );
+  const stored = Atom.family(([environmentId, href]: LinkPreviewKey) =>
+    runtime.atom(
+      messageLinkPersistence
+        .load(environmentId, messageLinkCacheKey(href))
+        .pipe(Effect.map(Option.getOrNull)),
+    ),
+  );
+  const cached = Atom.family((key: LinkPreviewKey) =>
+    Atom.make(
+      (get) => get(prepared(key))?.preview ?? AsyncResult.getOrElse(get(stored(key)), () => null),
+    ),
+  );
+  function prepare(key: LinkPreviewKey) {
+    const atom = prepared(key);
+    const current = registry.get(atom);
+    if (current) return current.pending ?? Promise.resolve(current.preview);
+    const pending = Effect.runPromise(AtomRegistry.getResult(registry, stored(key)))
+      .catch(() => null)
+      .then((preview) => preview ?? fetchPreview(key[1]))
+      .catch(() => null)
+      .then((preview) => {
+        registry.set(atom, { preview });
+        return preview;
+      });
+    registry.set(atom, { preview: null, pending });
+    return pending;
+  }
+  function prepareSend(environmentId: EnvironmentId, text: string) {
+    const href = messageLinkUrl(text);
+    if (!href) return;
+    const pending = prepare([environmentId, href]);
+    return async () => {
+      const preview = await pending;
+      if (!preview) return;
+      await Effect.runPromise(
+        AtomRegistry.getResult(registry, runtime).pipe(
+          Effect.flatMap((context) =>
+            Effect.provide(
+              messageLinkPersistence.save(environmentId, messageLinkCacheKey(href), preview),
+              context,
+            ),
+          ),
+        ),
+      ).catch(() => undefined);
+    };
+  }
+  const draft = Atom.family((key: LinkPreviewKey) =>
+    Atom.make((get) => {
+      const preview = get(cached(key));
+      if (!preview && !get(prepared(key))) {
+        // oxlint-disable-next-line effecttsgo/global-timers -- The composer atom owns this debounce outside an Effect runtime.
+        const timer = setTimeout(() => void prepare(key), 400);
+        get.addFinalizer(() => clearTimeout(timer));
+      }
+      return preview;
+    }).pipe(Atom.setIdleTTL(0)),
+  );
+  return {
+    cached: (environmentId: EnvironmentId, href: string | null) =>
+      href ? cached([environmentId, href]) : emptyLinkPreview,
+    draft: (environmentId: EnvironmentId, href: string) => draft([environmentId, href]),
+    prepareSend,
+  };
+}
+
+const deliveryLabels = {
+  pending: msg("Sending…"),
+  sent: msg("Sent"),
+  delivered: msg("Delivered"),
+  read: msg("Read"),
+  failed: msg("Not sent"),
+};
+
+const effects = new Map([
+  ["CKConfettiEffect", "🎊"],
+  ["CKEchoEffect", "🔁"],
+  ["CKFireworksEffect", "🎆"],
+  ["CKHappyBirthdayEffect", "🎈"],
+  ["CKHeartEffect", "❤️"],
+  ["CKLasersEffect", "🌈"],
+  ["CKSpotlightEffect", "🔦"],
+  ["CKShootingStarEffect", "🌠"],
+  ["CKSparklesEffect", "✨"],
+  ["invisibleink", "🫥"],
+  ["gentle", "🪶"],
+  ["loud", "📢"],
+  ["impact", "💥"],
+]);
+
+export function conversationNote(participant: ConversationParticipant, m: M) {
+  return [
+    participant.reactions?.join(" "),
+    participant.effect && effects.get(participant.effect.split(".").at(-1)!),
+    participant.edited && m(msg("Edited")),
+    participant.service,
+    participant.delivery && m(deliveryLabels[participant.delivery]),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function conversationChange({ kind, subject = "" }: NonNullable<ConversationParticipant["event"]>) {
+  switch (kind) {
+    case "added":
+      return msg`${{ person: subject }} was added`;
+    case "removed":
+      return msg`${{ person: subject }} was removed`;
+    case "left":
+      return msg("Left the conversation");
+    case "named":
+      return msg`Conversation named “${{ title: subject }}”`;
+    case "unnamed":
+      return msg("Conversation name removed");
+    case "photo":
+      return msg("Group photo changed");
+    case "photoRemoved":
+      return msg("Group photo removed");
+    case "background":
+      return msg("Background changed");
+    case "backgroundRemoved":
+      return msg("Background removed");
+    case "location":
+      return msg("Location sharing started");
+    case "locationStopped":
+      return msg("Location sharing stopped");
+    case "audioKept":
+      return msg("Audio message kept");
+    default:
+      return null;
+  }
+}
+
+/** The line for a change to a conversation, with who made it when Messages says so. */
+export function conversationEvent(participant: ConversationParticipant, m: M) {
+  const change = participant.event && conversationChange(participant.event);
+  if (!change) return null;
+  const who = participant.outgoing
+    ? m(msg({ context: "author of the user's own message" })`You`)
+    : participant.sender;
+  return [who, m(change)].filter(Boolean).join(" · ");
+}
 
 /** The working row while T3 Code's own compaction runs. */
 export const IDLE_COMPACTING_LABELS = {

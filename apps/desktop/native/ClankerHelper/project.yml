@@ -14,6 +14,9 @@ targets:
       CODE_SIGN_STYLE: Automatic
       CODE_SIGN_ENTITLEMENTS: Helper.entitlements
       GENERATE_INFOPLIST_FILE: YES
+      INFOPLIST_KEY_NSAppleEventsUsageDescription: Send the messages and files you choose through Messages on this Mac.
+      INFOPLIST_KEY_NSLocationUsageDescription: Add your current location to a message you choose to send.
+      INFOPLIST_KEY_NSContactsUsageDescription: Show names and photos for people in Messages conversations.
       INFOPLIST_KEY_LSUIElement: YES
       INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
       ENABLE_HARDENED_RUNTIME: YES

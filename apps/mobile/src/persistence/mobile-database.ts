@@ -10,7 +10,7 @@ import type { SQLiteDatabase } from "expo-sqlite";
 import { decompressText } from "../native/textCompression";
 
 const DATABASE_NAME = "t3code-client.db";
-const DATABASE_SCHEMA_VERSION = 2;
+const DATABASE_SCHEMA_VERSION = 3;
 
 export const ClientCacheKind = Schema.Literals([
   "shell",
@@ -170,6 +170,10 @@ const makeLazy = Effect.gen(function* () {
                   updated_at INTEGER NOT NULL,
                   PRIMARY KEY (environment_id, kind, cache_key)
                 ) WITHOUT ROWID;
+
+                DELETE FROM client_cache WHERE
+                  (kind='thread' AND cache_key GLOB 'conversation:apple:*') OR
+                  (kind='shell' AND instr(payload, 'conversation:apple') > 0);
 
                 CREATE INDEX IF NOT EXISTS client_cache_environment_updated
                   ON client_cache (environment_id, updated_at DESC);

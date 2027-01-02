@@ -59,6 +59,7 @@ export interface ZoomableImageHandle {
 
 export function ZoomableImage({
   src,
+  thumbnailSrc,
   name,
   mimeType,
   onError,
@@ -66,6 +67,7 @@ export function ZoomableImage({
   ref,
 }: {
   src: string;
+  thumbnailSrc?: string | undefined;
   name: string;
   mimeType?: string | undefined;
   onError: () => void;
@@ -283,6 +285,15 @@ export function ZoomableImage({
           setDragging(false);
         }}
       >
+        {thumbnailSrc && !naturalSize.width ? (
+          <img
+            src={thumbnailSrc}
+            alt=""
+            draggable={false}
+            className="block max-w-[var(--media-width)] select-none"
+            style={{ maxHeight }}
+          />
+        ) : null}
         <AttachmentImage
           ref={cancelDetachedImage}
           name={name}
@@ -291,7 +302,7 @@ export function ZoomableImage({
           src={mounted ? src : undefined}
           alt={name}
           draggable={false}
-          className="block max-w-none select-none"
+          className={thumbnailSrc && !naturalSize.width ? "hidden" : "block max-w-none select-none"}
           style={
             naturalSize.width ? { width, height } : { maxWidth: "var(--media-width)", maxHeight }
           }

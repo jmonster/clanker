@@ -187,6 +187,8 @@ const CLIENT_THREAD_SUBSCRIPTION = {
   Omit<OrchestrationV2SubscribeThreadInput, "threadId" | "afterSequence" | "eventLogId">
 >;
 const CLIENT_SHELL_SUBSCRIPTION = {
+  includeConversations: true,
+  conversationChanges: true,
   requestCompletionMarker: true,
   omitIdleSubagents: true,
   omitOlderSettled: true,

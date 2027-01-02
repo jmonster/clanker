@@ -5,6 +5,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@t3tools/contracts/keybindings";
 import { PHONE_ALERT_HOLD_TITLE } from "@t3tools/client-runtime/phone-alert-hold";
 import { languageSearchTerms } from "@t3tools/client-runtime/locales";
+import { messengerGroup } from "@t3tools/client-runtime/state/thread-groups";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import {
   sourceControlClients,
@@ -1802,6 +1803,26 @@ const SETTINGS_ROWS = [
     searchTerms: [
       msg("phone computer remote direct relay iroh pixel brite encrypted qr devices network"),
     ],
+  },
+  {
+    id: "apple-messages",
+    title: msg("Apple Messages"),
+    to: "/settings/access",
+    targetId: "connections-environment",
+    searchTerms: ["imessage sms"],
+    desktopOnly: true,
+    macOnly: true,
+    localBackendManagementOnly: true,
+  },
+  {
+    id: "facebook-messenger",
+    title: messengerGroup.name,
+    to: "/settings/access",
+    targetId: "connections-environment",
+    searchTerms: ["meta"],
+    desktopOnly: true,
+    macOnly: true,
+    localBackendManagementOnly: true,
   },
   {
     id: "linked-environments",

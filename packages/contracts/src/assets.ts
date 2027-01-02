@@ -17,6 +17,22 @@ import { ProjectFaviconPath } from "./project.ts";
 import { ToolActivityNativeAppReference } from "./providerRuntime.ts";
 import { EnvironmentThemeId } from "./server.ts";
 
+// Both renditions use the original attachment's signed URL and expire with it.
+export const conversationPhotoPaths = { thumbnail: "/thumbnail", preview: "/preview" } as const;
+
+export function conversationPhotoUrl(
+  id: string,
+  original: string,
+  variant: keyof typeof conversationPhotoPaths,
+) {
+  if (
+    (!id.startsWith("imsg-file-") && !id.startsWith("fb-file-")) ||
+    /^(?:blob|data):/.test(original)
+  )
+    return original;
+  return original.replace(/(?=[?#]|$)/, conversationPhotoPaths[variant]);
+}
+
 const ASSET_PATH_MAX_LENGTH = 4096;
 // Real file names and directories can begin or end with spaces; trimming resolves a different entry.
 const AssetFilePath = Schema.NonEmptyString.check(Schema.isMaxLength(ASSET_PATH_MAX_LENGTH));

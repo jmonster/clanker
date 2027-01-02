@@ -9,6 +9,8 @@ import type {
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   isOrchestrationV2WorkActive,
+  isProviderConversation,
+  messengerRoute,
   ORCHESTRATION_V2_WS_METHODS,
   OrchestrationV2GetThreadProjectionError,
   type OrchestrationV2ThreadDetailSnapshot,
@@ -72,6 +74,7 @@ import { THREAD_SNAPSHOT_IDLE_TTL_MS } from "./threadRetention.ts";
 import { removedEnvironmentIds } from "./environmentStreams.ts";
 import { followStreamInEnvironment } from "./runtime.ts";
 import * as ThreadHistoryController from "./threadHistoryController.ts";
+import { conversationHistory } from "./conversationHistory.ts";
 import { fetchEnvironmentThreadHistoryPage } from "./threadHistoryHttp.ts";
 import {
   applyHistoryPageMeta,
@@ -426,7 +429,8 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
   });
   // Only a removal counts: an environment the registry never listed still saves its cache.
   const isEnvironmentRegistered = (yield* inRegistry) ? inRegistry : Effect.succeed(true);
-  const candidate = resumeCache?.snapshot;
+  const conversation = isProviderConversation(threadId);
+  const candidate = conversation ? undefined : resumeCache?.snapshot;
   const retained =
     candidate &&
     Option.isSome(candidate.state.data) &&
@@ -436,7 +440,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
   const owner = {};
   if (resumeCache) resumeCache.owner = owner;
   const loaded =
-    retained === undefined
+    !conversation && retained === undefined
       ? yield* cache.loadThread(environmentId, threadId).pipe(
           Effect.catch((error) =>
             Effect.logWarning("Could not load cached thread.").pipe(
@@ -534,6 +538,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
   const persist = Effect.fn("EnvironmentThreadState.persist")(function* (
     snapshot: OrchestrationV2ThreadDetailSnapshot,
   ) {
+    if (conversation) return;
     if (resumeCache !== undefined && resumeCache.owner !== owner) return;
     if (!(yield* isEnvironmentRegistered)) return;
     if (committed.state.status === "deleted") return;
@@ -1179,6 +1184,16 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
         item.hasMoreHistory !== undefined ||
         item.latestLocalTurnOrdinal !== undefined;
       const projection = boundedSnapshotProjection(item);
+      if (conversation && projection.thread.conversationMonths && item.hasMoreHistory) {
+        const current = yield* SubscriptionRef.get(state);
+        if (current.history.expanded && Option.isSome(current.data)) {
+          const merged = conversationHistory(current.data.value, current.history, {
+            snapshot: projection,
+          });
+          yield* setThread(merged.projection, { history: merged.history });
+          return;
+        }
+      }
       yield* setThread(
         projection,
         hasProgressiveHistory
@@ -1286,7 +1301,9 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
     const gaps = current.history.gaps ?? [];
     const gapSeamItemId = workAnchorId === undefined ? range?.gapSeamItemId : undefined;
     const detach =
-      range?.detach === true && throughEntryId !== undefined && workAnchorId === undefined;
+      (range?.detach === true || conversation) &&
+      throughEntryId !== undefined &&
+      workAnchorId === undefined;
     // Every row the timeline lacks is older than its lowest gap, so a jump asks from there.
     const gap =
       gapSeamItemId === undefined
@@ -1542,7 +1559,11 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
               row.item.type !== "run_interrupt_request" && row.item.ordinal <= gap.afterOrdinal,
           );
         const nextBudget =
-          workAnchorId !== undefined || jumping || throughStart || closesGap
+          workAnchorId !== undefined ||
+          jumping ||
+          throughStart ||
+          closesGap ||
+          messengerRoute(threadId)
             ? null
             : nextEarlierHistoryContinuationBudget(page, continuationBudget);
         const keepPaging =
@@ -1584,6 +1605,15 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
                 let history = latest.history;
                 let pageCursor = activeCursor;
                 for (const entry of pages) {
+                  if (conversation && projection.thread.conversationMonths) {
+                    const merged = conversationHistory(projection, history, {
+                      page: entry,
+                      forward: fromGap && !jumping,
+                    });
+                    projection = merged.projection;
+                    history = merged.history;
+                    continue;
+                  }
                   const placed = fromGap || entry.detached === true;
                   history =
                     workAnchorId !== undefined
@@ -1849,7 +1879,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
           !(yield* Ref.getAndSet(socketOpenTried, true));
         yield* Ref.set(socketOnlyOpen, socketOnly);
 
-        if (Option.isNone(current.data) && !socketOnly) {
+        if (Option.isNone(current.data) && !socketOnly && !isProviderConversation(threadId)) {
           const prepared = yield* SubscriptionRef.get(supervisor.prepared).pipe(
             Effect.flatMap(
               Option.match({

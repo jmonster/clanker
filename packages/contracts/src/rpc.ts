@@ -578,6 +578,7 @@ export const WS_METHODS = {
   filesystemGetMetadata: "filesystem.getMetadata",
   agentSessionsScan: "agentSessions.scan",
   agentSessionsImport: "agentSessions.import",
+  messagesSearchRecipients: "messages.searchRecipients",
   assetsCreateUrl: "assets.createUrl",
   assetsPersistChatAttachments: "assets.persistChatAttachments",
   attachmentsCreateUploadUrl: "attachments.createUploadUrl",
@@ -2034,6 +2035,30 @@ const WsAgentSessionsImportRpc = Rpc.make(WS_METHODS.agentSessionsImport, {
   ]),
 });
 
+export const MessageRecipient = Schema.Struct({
+  newConversation: Schema.optionalKey(Schema.Literal(true)),
+  name: Schema.optionalKey(Schema.String),
+  address: TrimmedNonEmptyString.check(Schema.isMaxLength(254)),
+  threadId: Schema.optionalKey(ThreadId),
+});
+export type MessageRecipient = typeof MessageRecipient.Type;
+export class MessageRecipientSearchError extends Schema.TaggedError<MessageRecipientSearchError>()(
+  "MessageRecipientSearchError",
+  {},
+) {
+  override get message() {
+    return "Could not look up recipients on this Mac.";
+  }
+}
+const WsMessagesSearchRecipientsRpc = Rpc.make(WS_METHODS.messagesSearchRecipients, {
+  payload: Schema.Struct({
+    messenger: Schema.optionalKey(Schema.Literal(true)),
+    query: TrimmedNonEmptyString.check(Schema.isMinLength(2), Schema.isMaxLength(254)),
+  }),
+  success: Schema.Array(MessageRecipient),
+  error: Schema.Union([MessageRecipientSearchError, EnvironmentAuthorizationError]),
+});
+
 const WsAssetsCreateUrlRpc = Rpc.make(WS_METHODS.assetsCreateUrl, {
   payload: AssetCreateUrlInput,
   success: AssetCreateUrlResult,
@@ -3051,6 +3076,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsFilesystemGetMetadataRpc,
   WsAgentSessionsScanRpc,
   WsAgentSessionsImportRpc,
+  WsMessagesSearchRecipientsRpc,
   WsAssetsCreateUrlRpc,
   WsAssetsPersistChatAttachmentsRpc,
   WsAttachmentsCreateUploadUrlRpc,

@@ -170,7 +170,7 @@ export interface TimelineActions {
   readonly toggleGroup: (groupId: string) => void;
   readonly openAgents: () => void;
   readonly toggleFold: (runId: RunId, deferredWorkItemIds?: ReadonlyArray<string>) => void;
-  readonly loadEarlier: () => void;
+  readonly loadEarlier: (seam?: string) => void;
 }
 
 export const TimelineContext = createContext<TimelineActions | null>(null);
@@ -2376,6 +2376,7 @@ export function PendingGuestMessageRow(props: {
 
 /** apps/mobile's ThreadFeedLoadEarlierControl. */
 export function LoadEarlier(props: {
+  readonly seam?: string;
   readonly loading: boolean;
   readonly error: string | null;
   readonly hasMore: boolean;
@@ -2389,11 +2390,15 @@ export function LoadEarlier(props: {
         <View>
           <Button
             label={
-              props.loading ? m(msg("Loading earlier activity…")) : m(msg("Load earlier activity"))
+              props.seam
+                ? m(msg("Load more"))
+                : props.loading
+                  ? m(msg("Loading earlier activity…"))
+                  : m(msg("Load earlier activity"))
             }
-            icon="chevron.up"
+            icon={props.seam ? "chevron.down" : "chevron.up"}
             disabled={props.loading}
-            onPress={loadEarlier}
+            onPress={() => loadEarlier(props.seam)}
           />
         </View>
       ) : null}

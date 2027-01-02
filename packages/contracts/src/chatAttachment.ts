@@ -179,9 +179,12 @@ export const AgentChatFileAttachment = Schema.Struct(
   chatFileAttachmentFields(PROVIDER_SEND_TURN_MAX_FILE_BYTES),
 );
 
-const directFileAttachmentFields = chatFileAttachmentFields(
-  PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES,
-);
+const directFileAttachmentFields = {
+  ...chatFileAttachmentFields(PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES),
+  sizeBytes: NonNegativeInt.check(
+    Schema.isLessThanOrEqualTo(PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES),
+  ),
+};
 // Older clients and servers refuse a `sizeBytes` past the usual cap and fail the whole thread, so
 // a larger file is written with `sizeBytes` held at that cap and its real size in `fullSizeBytes`.
 export const ChatFileAttachment = Schema.Struct({
@@ -189,7 +192,13 @@ export const ChatFileAttachment = Schema.Struct({
   fullSizeBytes: Schema.optionalKey(directFileAttachmentFields.sizeBytes),
 }).pipe(
   Schema.decodeTo(
-    Schema.Struct(directFileAttachmentFields),
+    Schema.Struct(directFileAttachmentFields).check(
+      // Messenger has no byte count until the file is downloaded.
+      Schema.makeFilter(
+        (file) =>
+          file.sizeBytes > 0 || file.id.startsWith("fb-file-") || "Expected a non-empty file",
+      ),
+    ),
     SchemaTransformation.transform({
       decode: ({ fullSizeBytes, ...file }) => ({
         ...file,

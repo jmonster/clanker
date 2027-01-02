@@ -1,3 +1,4 @@
+import { isProviderConversation } from "@t3tools/contracts/orchestrationV2";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { trimMessageText } from "@t3tools/shared/model";
 import { changeRequestTermKind } from "../lib/changeRequestTerm";
@@ -341,9 +342,10 @@ export const completeQueuedMessageDelivery = Effect.fn("ThreadOutbox.completeDel
   yield* forgetCloudQueuedMessage(queuedMessage);
   // Editors can acquire entries during startTurn without bumping revisions; CAS alone would lose unsaved edits.
   if (isEditingQueuedMessage(queuedMessage.messageId)) return "edited" as const;
-  retainAcknowledgedThreadMessage(
-    sequence === undefined ? queuedMessage : { ...queuedMessage, sequence },
-  );
+  if (!isProviderConversation(queuedMessage.threadId))
+    retainAcknowledgedThreadMessage(
+      sequence === undefined ? queuedMessage : { ...queuedMessage, sequence },
+    );
   const removed = yield* storage("remove-delivered", queuedMessage.messageId, () =>
     removeThreadOutboxMessage(
       queuedMessage,

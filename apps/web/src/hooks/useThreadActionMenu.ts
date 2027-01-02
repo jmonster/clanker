@@ -1,3 +1,4 @@
+import { isProviderConversation } from "@t3tools/contracts/orchestrationV2";
 import {
   joinableGroups,
   openThreadGroupDialog,
@@ -99,6 +100,7 @@ export async function newThreadOnBranch(
 }
 
 export function useThreadActionMenu(input: {
+  readonly conversationAddresses?: readonly string[] | undefined;
   readonly threadRef: ScopedThreadRef | null;
   /** Null where the caller has no project at hand; the thread's own is then looked up. */
   readonly projectCwd: string | null;
@@ -181,6 +183,8 @@ export function useThreadActionMenu(input: {
     const wasPoppedOut = isThreadPoppedOut(threadRef);
     const items = buildThreadActionMenuItems(
       {
+        conversation: isProviderConversation(threadRef.threadId),
+        conversationAddresses: input.conversationAddresses,
         canOperate,
         canTriage: threadTriagePermitted(threadRef.environmentId),
         canFind: onFind !== undefined,
@@ -211,6 +215,11 @@ export function useThreadActionMenu(input: {
       m,
     );
     const run = async (action: ThreadActionMenuId) => {
+      if (action.startsWith("copy-address:")) {
+        const address = input.conversationAddresses?.[Number(action.slice("copy-address:".length))];
+        if (address) copyPathToClipboard(address, { path: address });
+        return;
+      }
       const api = readLocalApi();
       if (!api) return;
       if (

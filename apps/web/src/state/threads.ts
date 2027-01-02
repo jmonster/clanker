@@ -1,3 +1,4 @@
+import { isProviderConversation } from "@t3tools/contracts/orchestrationV2";
 import { createChildThreadApprovalsAtom } from "@t3tools/client-runtime/state/thread-requests";
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -94,7 +95,7 @@ export const startComposerTurn: typeof threadEnvironment.startTurn = {
   run: (registry, target) => {
     const dispatch = threadEnvironment.startTurn.run(registry, target);
     const { environmentId, input } = target;
-    if (input.bootstrap) return dispatch;
+    if (input.bootstrap || isProviderConversation(input.threadId)) return dispatch;
     const runEnded = AtomRegistry.toStream(
       registry,
       environmentThreadDetails.stateAtom({ environmentId, threadId: input.threadId }),

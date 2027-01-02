@@ -256,8 +256,10 @@ function startOccurrence(
   return best.occurrence;
 }
 
+type SearchEntry = Pick<FindDocument, "entryId" | "runId" | "count">;
+
 function selectMatch(
-  documents: readonly FindDocument[],
+  documents: readonly SearchEntry[],
   input: Pick<OrchestrationV2SearchThreadInput, "index" | "start" | "offset">,
 ) {
   const totalMatches = documents.reduce((sum, doc) => sum + doc.count, 0);
@@ -285,7 +287,7 @@ function selectMatch(
 
 function resultForSelection(
   selected: ReturnType<typeof selectMatch>,
-  documents: readonly FindDocument[],
+  documents: readonly SearchEntry[],
   snapshotSequence: number,
 ): OrchestrationV2SearchThreadResult {
   let startIndex = 0;
@@ -317,6 +319,14 @@ function resultForSelection(
             occurrence: selected.occurrence,
           },
   };
+}
+
+export function selectThreadSearchResult(
+  documents: readonly SearchEntry[],
+  input: OrchestrationV2SearchThreadInput,
+  sequence: number,
+) {
+  return resultForSelection(selectMatch(documents, input), documents, sequence);
 }
 
 export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
@@ -768,7 +778,7 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
                 },
               }
             : input;
-          return resultForSelection(selectMatch(ordered, from), ordered, sequence);
+          return selectThreadSearchResult(ordered, from, sequence);
         });
         if (input.index !== undefined || (input.offset ?? 0) !== 0)
           return Stream.fromEffect(finish);

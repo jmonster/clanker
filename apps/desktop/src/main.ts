@@ -109,6 +109,12 @@ if (
   !process.argv.includes("--version")
 ) {
   const helper = `${process.resourcesPath}/ClankerHelper.app/Contents/MacOS/ClankerHelper`;
+  // Contacts permission belongs to the responsible app. Test the actual chain before restarting.
+  if (process.argv.includes("--messages-check") || process.argv.includes("--messages-setup")) {
+    const action = process.argv.includes("--messages-setup") ? "messages-setup" : "messages-check";
+    const result = NodeChildProcess.spawnSync(helper, [action], { stdio: "inherit" });
+    process.exit(result.status ?? 1);
+  }
   // On a Mac that has T3 Code, the first launch offers to import its chats.
   if (NodeChildProcess.spawnSync(helper, ["prepare"]).status !== 0) {
     Electron.app.exit(1);
@@ -116,6 +122,7 @@ if (
   }
   process.env.T3CODE_HOME = NodeOS.homedir() + "/.clanker";
   process.env.CLANKER_HELPER = helper;
+  process.env.CLANKER_MESSENGER = `${process.resourcesPath}/clanker-messenger`;
   process.env.T3CODE_PIXELBRITE_LINK = `${process.resourcesPath}/pixelbrite-link`;
   process.env.T3CODE_NEURAL_SPEECH = `${process.resourcesPath}/neural-speech`;
   process.env.T3CODE_KOKORO_READER = `${process.resourcesPath}/kokoro-reader`;

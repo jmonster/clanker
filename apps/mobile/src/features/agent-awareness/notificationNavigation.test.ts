@@ -202,7 +202,15 @@ describe("installAgentNotificationNavigation", () => {
       expect(await showsBanner("mcp:launch:1")).toBe(false);
       expect(await showsBanner("mcp:launch:2")).toBe(true);
 
+      const threadId = "conversation:messenger:1001:1002";
+      const response = responseWithData({ environmentId: "env", threadId }) as NotificationResponse;
+      setAgentNotificationPathname(`/threads/env/${threadId}`);
+      expect((await handleNotification(response.notification)).shouldShowBanner).toBe(false);
       setAgentNotificationPathname("/");
+      expect((await handleNotification(response.notification)).shouldShowBanner).toBe(true);
+      expect(extractAgentNotificationDeepLink(response)).toBe(
+        "/threads/env/conversation%3Amessenger%3A1001%3A1002",
+      );
       expect(await showsBanner("mcp:launch:1")).toBe(true);
     } finally {
       setAgentNotificationPathname("/");

@@ -46,6 +46,19 @@ function harness() {
 }
 
 describe("createThreadNotificationGate", () => {
+  it("alerts a new conversation once and keeps snoozed messages quiet after wake", () => {
+    const { notify, observe } = harness();
+    observe({ ...working, messageAt: 100 });
+    observe(working);
+    observe({ ...working, messageAt: 100 });
+    observe({ ...working, messageAt: 200 }, snoozed);
+    observe({ ...working, messageAt: 200 });
+    observe({ ...working, messageAt: 300 });
+    expect(notify.mock.calls).toEqual([
+      ["thread", "message"],
+      ["thread", "message"],
+    ]);
+  });
   it("skips a completion seen while snoozed, but still notifies attention", () => {
     const { notify, observe } = harness();
     observe(working);

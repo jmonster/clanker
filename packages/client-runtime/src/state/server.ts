@@ -1619,6 +1619,11 @@ export function createServerEnvironmentAtoms<R, E>(
     threadGroupsEnabledAtom,
     usageModelFilterAtom,
     providersValueAtom,
+    messageRecipients: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:messages:recipients",
+      tag: WS_METHODS.messagesSearchRecipients,
+      idleTtlMs: 0,
+    }),
     /** A thread's MCP servers and skills; `enabled` reads its overrides as of the last fetch. */
     toolsList: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:tools-list",

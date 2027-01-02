@@ -1,5 +1,6 @@
 // oxlint-disable effecttsgo/global-date -- Clients call this from React handlers and store snapshots, outside an Effect runtime.
-import type { MessageId } from "@t3tools/contracts/baseSchemas";
+import type { ConversationMonth } from "@t3tools/contracts/orchestrationV2";
+import { MessageId } from "@t3tools/contracts/baseSchemas";
 
 import {
   messageFoldRunId,
@@ -28,6 +29,38 @@ function notify() {
 export function requestThreadMessageJump(threadKey: string, messageId: MessageId): void {
   pending = { threadKey, messageId, at: Date.now() };
   notify();
+}
+
+export function conversationTimeline(threadId: string, months: readonly ConversationMonth[]) {
+  const label = new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  const peak = Math.max(1, ...months.map((month) => month.activity));
+  return months.map((month) => ({
+    id: MessageId.make(`${threadId}:${month.guid}`),
+    timestamp: Math.round(month.date * 1000),
+    title: label.format(month.date * 1000),
+    intensity: Math.sqrt(month.activity / peak),
+  }));
+}
+
+export function conversationMonthMenu(
+  threadKey: string,
+  threadId: string,
+  months?: readonly ConversationMonth[],
+) {
+  if (!months || months.length < 2) return [];
+  return conversationTimeline(threadId, months)
+    .reverse()
+    .map(({ id, title, intensity }) => ({
+      id,
+      title,
+      icon: "calendar",
+      subtitle: "▰".repeat(Math.max(1, Math.round(intensity * 8))),
+      onPress: () => requestThreadMessageJump(threadKey, id),
+    }));
 }
 
 /** The message this thread should open at, if a palette pick asked for one. */

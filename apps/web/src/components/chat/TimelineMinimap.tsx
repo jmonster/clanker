@@ -78,7 +78,10 @@ export function TimelineMinimap({
 }) {
   const gt = useGT();
   const registry = use(RegistryContext);
-  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  // Loading a month inserts messages on both sides of the selected anchor.
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const setActiveIndex = (index: number | null) =>
+    setActiveId(index === null ? null : (items[index]?.id ?? null));
   // Owned here, not by the timeline, so scroll and streaming re-render only the minimap.
   const [currentIndex, setCurrentIndex] = useState<number | null>(null);
   const [atEnd, setAtEnd] = useState(false);
@@ -120,8 +123,8 @@ export function TimelineMinimap({
     };
   };
 
-  const resolvedActiveIndex =
-    activeIndex !== null && activeIndex < items.length ? activeIndex : null;
+  const activeIndex = activeId === null ? -1 : items.findIndex((item) => item.id === activeId);
+  const resolvedActiveIndex = activeIndex < 0 ? null : activeIndex;
   const activeItem = resolveTimelineMinimapPreview(
     resolvedActiveIndex === null ? null : (items[resolvedActiveIndex] ?? null),
     // Read, not subscribed: only a preview of a turn that names a model needs the catalog.
@@ -184,10 +187,8 @@ export function TimelineMinimap({
   };
 
   const moveActiveIndex = (delta: number) => {
-    setActiveIndex((current) => {
-      const base = current ?? resolvedCurrentIndex ?? 0;
-      return Math.max(0, Math.min(items.length - 1, base + delta));
-    });
+    const base = resolvedActiveIndex ?? resolvedCurrentIndex ?? 0;
+    setActiveIndex(Math.max(0, Math.min(items.length - 1, base + delta)));
   };
 
   if (items.length < TIMELINE_MINIMAP_MIN_ITEMS) {
@@ -241,7 +242,7 @@ export function TimelineMinimap({
             }}
           />
           <button
-            aria-label={gt`Jump to message: ${{ text: activeItem?.userText ?? gt`User message` }}`}
+            aria-label={gt`Jump to message: ${{ text: activeItem?.userText ?? activeItem?.month ?? gt`User message` }}`}
             className="absolute inset-y-0 left-0 w-full cursor-pointer bg-transparent before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] focus-visible:outline-none"
             onBlur={() => {
               railControl.onBlur();
@@ -260,7 +261,7 @@ export function TimelineMinimap({
             }}
             onFocus={(event) => {
               railControl.onFocus(event);
-              setActiveIndex((current) => current ?? resolvedCurrentIndex ?? 0);
+              setActiveIndex(resolvedActiveIndex ?? resolvedCurrentIndex ?? 0);
             }}
             // Capture so Escape dismisses the preview before embedded side-chat bubble listeners.
             onKeyDownCapture={(event) => {
@@ -357,6 +358,10 @@ export function TimelineMinimap({
             const top = `${resolveTimelineMinimapTopPercent(index, markCount)}%`;
             const activeDistance =
               activeMarkIndex === null ? null : Math.abs(index - activeMarkIndex);
+            const intensity = markItems.reduce(
+              (peak, item) => Math.max(peak, item.intensity ?? 0),
+              0,
+            );
             return (
               // Compositor-friendly on purpose: in-view state and the hover
               // fisheye animate constantly (every scroll tick and streaming
@@ -387,14 +392,22 @@ export function TimelineMinimap({
                     }
                   };
                 }}
-                style={{ top }}
+                style={{
+                  top,
+                  ...(intensity && (activeDistance === null || activeDistance > 2)
+                    ? { scale: `${0.4 + 0.4 * intensity} 1` }
+                    : {}),
+                }}
               />
             );
           })}
           {activeItem ? (
             // Display-only: it overlaps the message column, and the strip keeps tracking beneath it.
             <span
-              className="absolute left-8 w-80 -translate-y-1/2"
+              className={cn(
+                "absolute left-8 -translate-y-1/2",
+                activeItem.rowIndex === null ? "w-max" : "w-80",
+              )}
               style={{ top: `${activeTopPercent}%` }}
             >
               <span className="dropdown-glass block rounded-xl p-3 text-left text-popover-foreground shadow-xl shadow-black/25">
@@ -402,8 +415,13 @@ export function TimelineMinimap({
                   dir="auto"
                   className="block max-w-full truncate text-sm font-medium leading-5"
                 >
-                  {activeItem.userText ?? <T>User message</T>}
+                  {activeItem.userText ?? activeItem.month ?? <T>User message</T>}
                 </span>
+                {activeItem.month && activeItem.userText ? (
+                  <span className="mt-1 block text-xs text-muted-foreground">
+                    {activeItem.month}
+                  </span>
+                ) : null}
                 {activeItem.assistantText ? (
                   <span
                     dir="auto"

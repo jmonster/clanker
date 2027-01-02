@@ -22,6 +22,7 @@ export function ComposerAttachmentButton(props: {
   readonly supportsFiles?: boolean;
   readonly children?: ReactNode;
   readonly onPickMedia: (source: ComposerMediaSource) => Promise<void>;
+  readonly onPickLocation?: (() => void) | undefined;
   readonly onPickFiles?: () => Promise<void>;
   /** Present when the environment can keep a key out of chat. */
   readonly onAddSecret?: () => void;
@@ -53,6 +54,9 @@ export function ComposerAttachmentButton(props: {
     ...MEDIA_MENU_ACTIONS,
     ...(props.supportsFiles && props.onPickFiles ? [FILES_MENU_ACTION] : []),
     ...(props.onAddSecret ? [SECRET_MENU_ACTION] : []),
+    ...(props.onPickLocation
+      ? [{ id: "location", title: msg("Add current location"), image: "mappin" }]
+      : []),
   ];
 
   return (
@@ -74,7 +78,9 @@ export function ComposerAttachmentButton(props: {
             ),
           }))}
           onPressAction={({ nativeEvent }) => {
-            if (nativeEvent.event === "camera") {
+            if (nativeEvent.event === "location") {
+              props.onPickLocation?.();
+            } else if (nativeEvent.event === "camera") {
               void props.onPickMedia({ captureMedia });
             } else if (nativeEvent.event === "photos") {
               void props.onPickMedia("library");

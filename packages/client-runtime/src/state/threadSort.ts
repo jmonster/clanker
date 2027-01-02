@@ -5,6 +5,7 @@ import {
   LEADING_ORDER_TIER,
   pinOrderKeyBetween,
 } from "@t3tools/shared/pinOrderKey";
+import { isConversationGroup } from "./threadGroups.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 
 export { generateSpreadPinOrderKeys, pinOrderKeyBetween } from "@t3tools/shared/pinOrderKey";
@@ -347,6 +348,7 @@ export function sortPinnedThreadsByOrderKey<
 }
 
 interface GroupedOrderRow {
+  readonly updatedAt?: string;
   readonly id: string;
   readonly environmentId?: string | undefined;
   readonly createdAt: string;
@@ -374,7 +376,8 @@ function groupMemberKeys<T extends GroupedOrderRow>(
   const rows = new Map<string, T>();
   if (context !== threads) {
     for (const thread of context) {
-      if (thread.group && thread.archivedAt == null) rows.set(rowKey(thread), thread);
+      if (thread.group && !isConversationGroup(thread.group.id) && thread.archivedAt == null)
+        rows.set(rowKey(thread), thread);
     }
   }
   for (const thread of threads) rows.set(rowKey(thread), thread);
@@ -387,7 +390,20 @@ function groupMemberKeys<T extends GroupedOrderRow>(
   }
   const listed = new Set(threads);
   const createdAtMs = new Map<T, number>();
-  for (const members of groups.values()) {
+  for (const [groupId, members] of groups) {
+    if (isConversationGroup(groupId)) {
+      // The first pin places the group. Its rows always follow the latest message.
+      let position: string | null = null;
+      for (const member of members) {
+        const key = ownKey(member);
+        if (key !== null && (position === null || key < position)) position = key;
+      }
+      for (const member of members) {
+        const activity = toSortableTimestamp(member.updatedAt ?? member.createdAt) ?? 0;
+        keys.set(member, (position ?? "") + activeOrderKeyAt(activity));
+      }
+      continue;
+    }
     let hasListed = false;
     for (const member of members) {
       if (listed.has(member)) {

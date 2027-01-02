@@ -1,3 +1,7 @@
+import { conversationMonthMenu } from "@t3tools/client-runtime/thread-message-jump";
+import * as Clipboard from "expo-clipboard";
+import { Linking } from "react-native";
+import { messagesUrl } from "@t3tools/client-runtime/user-message";
 import * as Dialog from "../../components/ui/Dialog";
 import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import { type EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
@@ -44,7 +48,11 @@ import {
   AuthTerminalReadScope,
 } from "@t3tools/contracts/auth";
 import { EnvironmentId, MessageId, ThreadId, type RunId } from "@t3tools/contracts/baseSchemas";
-import { isProviderNativeSubagentThread } from "@t3tools/contracts/orchestrationV2";
+import {
+  isProviderConversation,
+  messengerRoute,
+  isProviderNativeSubagentThread,
+} from "@t3tools/contracts/orchestrationV2";
 import type { ProjectScript } from "@t3tools/contracts/project";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import {
@@ -754,7 +762,8 @@ function ThreadRouteContent(
     selectedThreadProject,
     selectedEnvironmentConnection,
   } = useThreadSelection();
-  useRememberThreadProject(selectedThreadProject);
+  const conversation = selectedThread !== null && isProviderConversation(selectedThread.id);
+  useRememberThreadProject(conversation ? null : selectedThreadProject);
   const canOperateThread = useEnvironmentScope(
     selectedThread?.environmentId ?? null,
     AuthOrchestrationOperateScope,
@@ -772,10 +781,12 @@ function ThreadRouteContent(
     selectedThreadDetailRef,
     selectRetryablePreparation,
   );
+  const { panes } = useWorkspacePaneState();
+  const addresses = selectedThreadDetail?.thread.conversationAddresses;
   const detailHistory = useSelectedThreadDetailHistory();
   const { selectedThreadCwd, selectedThreadWorktreePath } = useSelectedThreadWorktree();
   const startSideChat = useStartSideChat();
-  const missingWorkspace = useMissingWorkspace(selectedThread);
+  const missingWorkspace = useMissingWorkspace(conversation ? null : selectedThread);
   const composer = useThreadComposerState({
     startSideChat,
     workspaceMissing: missingWorkspace !== null,
@@ -1644,6 +1655,11 @@ function ThreadRouteContent(
     selectedThreadCreation?.message.creation?.workspaceMode === "worktree" ||
     selectedThreadDetail.runs.findLast((run) => run.workspacePreparation !== undefined)
       ?.workspacePreparation?.type === "worktree";
+  const months = conversationMonthMenu(
+    statusKey,
+    selectedThread.id,
+    selectedThreadDetail?.thread.conversationMonths,
+  );
   const serverConfig = routeEnvironmentRuntime?.serverConfig ?? null;
   const { modelSelection } = selectedThreadWithDraftSettings ?? selectedThread;
   return (
@@ -1667,7 +1683,45 @@ function ThreadRouteContent(
       />
       <ThreadScreenBinding
         header={
-          props.inspectorPresentation ? null : (
+          props.inspectorPresentation ? null : conversation ? (
+            <AppBar
+              title={selectedThread.title}
+              {...(addresses?.length
+                ? {
+                    titleMenu: {
+                      paneWidth: panes.contentPaneWidth,
+                      items: addresses.map((address, index) => ({
+                        id: `address-${index}`,
+                        title: address,
+                        subtitle: gt`Copy`,
+                        icon: "doc.on.doc",
+                        onPress: () => void Clipboard.setStringAsync(address),
+                      })),
+                    },
+                  }
+                : {})}
+              subtitle={selectedThreadProject?.title ?? null}
+              menus={
+                months.length
+                  ? [{ title: gt`Activity`, icon: "chart.bar.xaxis", items: months }]
+                  : []
+              }
+              actions={
+                messengerRoute(selectedThread.id)
+                  ? []
+                  : [
+                      {
+                        icon: "bubble.left",
+                        accessibilityLabel: gt`Open in Messages`,
+                        onPress: () =>
+                          void Linking.openURL(
+                            messagesUrl(selectedThreadDetail?.thread.conversationIdentifier),
+                          ),
+                      },
+                    ]
+              }
+            />
+          ) : (
             <ThreadRouteHeader
               {...(selectedThreadListed ? { thread: selectedThread } : {})}
               title={selectedThread.title}
@@ -1779,10 +1833,10 @@ function ThreadRouteContent(
         missingWorkspace={missingWorkspace}
         onResumeQueue={composer.canResume && missingWorkspace === null ? handleResumeQueue : null}
         onSendMessage={composer.onSendMessage}
-        offersSideChat={composer.sideChatUnavailableReason === null}
+        offersSideChat={!conversation && composer.sideChatUnavailableReason === null}
         onSendCommand={composer.onSendCommand}
         onReconnectEnvironment={handleReconnectEnvironment}
-        canSwitchThreadProvider={composer.canSwitchThreadProvider}
+        canSwitchThreadProvider={!conversation && composer.canSwitchThreadProvider}
         onRespondToApproval={requests.onRespondToApproval}
         onSelectUserInputOption={requests.onSelectUserInputOption}
         onChangeUserInputCustomAnswer={requests.onChangeUserInputCustomAnswer}

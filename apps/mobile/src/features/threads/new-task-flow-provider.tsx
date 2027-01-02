@@ -1,3 +1,4 @@
+import { isProviderConversation } from "@t3tools/contracts/orchestrationV2";
 import { ActiveNewTaskContext, ActiveNewTaskEnvironmentContext } from "../../state/active-new-task";
 import { orderPinnedEnvironmentsFirst } from "@t3tools/client-runtime/state/presentation";
 import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
@@ -391,8 +392,12 @@ export function NewTaskFlowProvider(
   const prompt = selectedProjectDraft.text;
   const machineLocked = pastedSecretReferenceFiles(prompt).length > 0;
   const attachments = selectedProjectDraft.attachments;
+  const workspaceRoot =
+    selectedProject && isProviderConversation(selectedProject.id)
+      ? null
+      : selectedProject?.workspaceRoot || null;
   const projectGitStatus = useEnvironmentQuery(
-    props.active !== false && selectedProject !== null && selectedProject.workspaceRoot !== ""
+    props.active !== false && selectedProject !== null && workspaceRoot !== null
       ? vcsEnvironment.status({
           environmentId: selectedProject.environmentId,
           input: { cwd: selectedProject.workspaceRoot },
@@ -403,7 +408,7 @@ export function NewTaskFlowProvider(
   // The unfiltered ref list also provides repository capability while offline.
   const projectBranches = useBranches({
     environmentId: selectedProject?.environmentId ?? null,
-    cwd: selectedProject?.workspaceRoot || null,
+    cwd: workspaceRoot,
   });
   const knownIsGitRepo = projectGitStatus.data?.isRepo ?? projectBranches.data?.isRepo ?? null;
   const isGitRepo = knownIsGitRepo ?? true;
@@ -417,7 +422,7 @@ export function NewTaskFlowProvider(
   const defaultWorkspaceMode: WorkspaceMode = projectDefaults.defaultWorkspaceMode;
   const branchState = usePaginatedBranches({
     environmentId: selectedProject?.environmentId ?? null,
-    cwd: selectedProject?.workspaceRoot || null,
+    cwd: workspaceRoot,
   });
   const branchesLoading = branchState.isPending && branchState.data === null;
   const allBranchRefs = branchState.refs;

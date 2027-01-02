@@ -127,6 +127,8 @@ import * as HandoffGit from "./peer/handoff/HandoffGit.ts";
 import * as HandoffImport from "./peer/handoff/HandoffImport.ts";
 import * as ThreadHandoff from "./peer/handoff/ThreadHandoff.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
+import * as CommandReceiptStore from "./orchestration-v2/CommandReceiptStore.ts";
+import * as ClankerHelper from "./clanker/ClankerHelper.ts";
 import * as SettingsSync from "./clanker/SettingsSync.ts";
 import * as PrivateConnection from "./privateConnection/PrivateConnection.ts";
 import * as PeerMcpClient from "./peer/PeerMcpClient.ts";
@@ -1046,7 +1048,7 @@ const layerMakeRoutes = Layer.mergeAll(
       Layer.provide(McpOAuthHttp.layer.pipe(Layer.provide(McpOAuth.layer))),
       Layer.provide(PeerClientPairingHttp.layer.pipe(Layer.provide(PeerClientPairing.layerIssuer))),
       Layer.provide(CloudHttp.layer),
-      Layer.provide(OrchestrationHttp.layer),
+      Layer.provide(OrchestrationHttp.layer.pipe(Layer.provide(ClankerHelper.layer))),
       Layer.provide(PullRequestHttp.layer),
       Layer.provide(PreviewHttp.layer.pipe(Layer.provide(ThreadBrowser.layer))),
       Layer.provide(ProjectHttp.layer),
@@ -1058,7 +1060,8 @@ const layerMakeRoutes = Layer.mergeAll(
     ),
     ServerHttp.layerOtlpTracesProxyRoute,
     ServerHttp.layerDesktopReadinessProofRoute,
-    ServerHttp.layerAssetRoute,
+    // The signed asset handler looks up the helper when the HTTP request arrives.
+    ServerHttp.layerAssetRoute.pipe(Layer.provideMerge(ClankerHelper.layer)),
     ServerHttp.layerAttachmentUploadRoute,
     GuestHttp.layer,
     LinkThreadHttp.layer,
@@ -1066,7 +1069,7 @@ const layerMakeRoutes = Layer.mergeAll(
     ServerBrowserStream.routeLayer,
     PreviewTunnel.routeLayer,
     ServerHttp.layerStaticAndDevRoute,
-    Ws.layer,
+    Ws.layer.pipe(Layer.provide(Layer.merge(ClankerHelper.layer, CommandReceiptStore.layer))),
     speechStreamRouteLayer,
     SpeechSynthesisStreams.speechSynthesisAudioRouteLayer,
   ),

@@ -2,6 +2,7 @@ import { AssetCreateUrlInput } from "@t3tools/contracts/assets";
 import {
   authScopeRequiredResponse,
   AuthAccessReadScope,
+  AuthAccessWriteScope,
   AuthSettingsWriteScope,
   AuthProvidersManageScope,
   AuthEnvironmentMaintainScope,
@@ -223,6 +224,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.filesystemGetMetadata]: AuthFilesystemReadScope,
   [WS_METHODS.agentSessionsScan]: AuthOrchestrationReadScope,
   [WS_METHODS.agentSessionsImport]: AuthOrchestrationOperateScope,
+  [WS_METHODS.messagesSearchRecipients]: AuthAccessWriteScope,
   [WS_METHODS.assetsCreateUrl]: AuthOrchestrationReadScope,
   [WS_METHODS.assetsPersistChatAttachments]: AuthOrchestrationOperateScope,
   [WS_METHODS.attachmentsCreateUploadUrl]: AuthOrchestrationOperateScope,
@@ -354,6 +356,8 @@ const requiredScopesForRpcCall = (
   if (method === WS_METHODS.serverGetWrappedHistory) {
     return [AuthDiagnosticsReadScope, AuthOrchestrationReadScope];
   }
+  if (method === WS_METHODS.messagesSearchRecipients)
+    return [AuthAccessWriteScope, AuthFilesystemReadScope, AuthOrchestrationOperateScope];
   if (method === WS_METHODS.assetsCreateUrl) {
     const { resource } = decodeAssetCreateUrlInput(payload);
     return [

@@ -26,6 +26,9 @@ import {
   setTailscaleServeEnabled,
 } from "./methods/serverExposure.ts";
 import {
+  appleMessages,
+  messageLinkPreview,
+  messageLocation,
   getPrivateConnectionPasses,
   getSharedSettings,
   shareSettings,
@@ -173,6 +176,9 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(removePrivateConnection);
   yield* ipc.handle(updatePrivateConnection);
   yield* ipc.handle(getPrivateConnectionPasses);
+  yield* ipc.handle(appleMessages);
+  yield* ipc.handle(messageLinkPreview);
+  yield* ipc.handle(messageLocation);
   yield* ipc.handle(getSharedSettings);
   yield* ipc.handle(shareSettings);
 

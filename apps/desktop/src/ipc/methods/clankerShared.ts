@@ -1,3 +1,8 @@
+import {
+  AppleMessagesAction,
+  AppleMessagesState,
+  MessageLinkPreview,
+} from "@t3tools/contracts/ipc";
 import { PrivateConnectionPass } from "@t3tools/contracts/privateConnection";
 import { watchSharedItems } from "@t3tools/shared/clankerHelper";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -31,6 +36,7 @@ class ClankerSharedError extends Schema.TaggedError<ClankerSharedError>()("Clank
 }
 
 const decodePass = Schema.decodeUnknownEffect(Schema.fromJsonString(PrivateConnectionPass));
+const decodeMessagesState = Schema.decodeEffect(Schema.fromJsonString(AppleMessagesState));
 
 /** Runs the signed program that may use the user's iCloud Keychain. Null where there is none. */
 const runHelper = Effect.fnUntraced(function* (args: ReadonlyArray<string>, stdin = "") {
@@ -73,6 +79,39 @@ export const getPrivateConnectionPasses = makeIpcMethod({
     return yield* Effect.filter(lines, (line) =>
       decodePass(line).pipe(Effect.map((pass) => pass.environmentId !== own)),
     );
+  }),
+});
+
+const decodeMessageLink = Schema.decodeEffect(
+  Schema.fromJsonString(Schema.NullOr(MessageLinkPreview)),
+);
+
+export const messageLinkPreview = makeIpcMethod({
+  channel: IpcChannels.MESSAGE_LINK_PREVIEW_CHANNEL,
+  payload: Schema.String.check(Schema.isMaxLength(4096)),
+  result: Schema.NullOr(MessageLinkPreview),
+  handler: Effect.fn("desktop.ipc.messageLinkPreview")(function* (url) {
+    const lines = yield* runHelper(["message-link-preview"], url);
+    return lines?.[0] ? yield* decodeMessageLink(lines[0]) : null;
+  }),
+});
+
+export const messageLocation = makeIpcMethod({
+  channel: IpcChannels.MESSAGE_LOCATION_CHANNEL,
+  payload: Schema.Void,
+  result: Schema.NullOr(Schema.String),
+  handler: Effect.fn("desktop.ipc.messageLocation")(function* () {
+    return (yield* runHelper(["message-location"]))?.[0] ?? null;
+  }),
+});
+
+export const appleMessages = makeIpcMethod({
+  channel: IpcChannels.APPLE_MESSAGES_CHANNEL,
+  payload: AppleMessagesAction,
+  result: Schema.NullOr(AppleMessagesState),
+  handler: Effect.fn("desktop.ipc.appleMessages")(function* (action) {
+    const lines = yield* runHelper(["messages-settings", action]);
+    return lines?.[0] ? yield* decodeMessagesState(lines[0]) : null;
   }),
 });
 

@@ -139,6 +139,13 @@ import { MissingWorkspaceWarning } from "./chat/ThreadWorkspaceDialog";
 import { ChatBannerLane } from "./chat/ChatBannerLane";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { buildThreadRouteParams } from "../threadRoutes";
+import {
+  APPLE_MESSAGES_PROJECT_ID,
+  MESSENGER_PROJECT_ID,
+  canReplyToConversation,
+} from "@t3tools/contracts/orchestrationV2";
+import { type MessageRecipient } from "@t3tools/contracts/rpc";
 import {
   canResumeThread,
   deriveProviderExtensionStatuses,
@@ -379,6 +386,11 @@ import {
   buildComposerPromptHistoryEntries,
   type ComposerPromptHistory,
 } from "./chat/composerPromptHistory";
+import { messagesUrl } from "@t3tools/client-runtime/user-message";
+import { ensureLocalApi } from "../localApi";
+import { Button } from "./ui/button";
+import { MapPinIcon, MessageCircleIcon } from "lucide-react";
+import { MessageRecipientPicker } from "./chat/MessageRecipientPicker";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
 import { ExpandedImageDialogHost, openExpandedImagePreview } from "./chat/ExpandedImageDialog";
 import { pendingDraftWork } from "./chat/pendingDraftWork";
@@ -1126,6 +1138,20 @@ export default function ChatView(props: ChatViewProps) {
         ? serverThread
         : { ...serverThread, modelSelection: serverThreadModelSelection }
       : localDraftThread;
+  const appleMessages = activeThread?.projectId === APPLE_MESSAGES_PROJECT_ID;
+  const conversation = appleMessages || activeThread?.projectId === MESSENGER_PROJECT_ID;
+  const [destination, setDestination] = useState<{
+    key: string;
+    messenger: boolean;
+    recipient: MessageRecipient;
+  } | null>(null);
+  const recipient =
+    conversation &&
+    draftId &&
+    destination?.key === routeThreadKey &&
+    destination.messenger === !appleMessages
+      ? destination.recipient
+      : null;
   const serverLatestRun = serverRunState?.latestRun ?? null;
   const serverActivityRun = serverRunState?.activityRun ?? null;
   const serverRuntime = serverRunState?.runtime ?? null;
@@ -1548,12 +1574,13 @@ export default function ChatView(props: ChatViewProps) {
     : (primaryEnvironment?.serverConfig ?? null);
   const providerEnvironmentId = (activeThread ? activeEnvironment : primaryEnvironment)
     ?.environmentId;
-  const gitCwd = activeProject
-    ? projectScriptCwd({
-        project: { cwd: activeProject.workspaceRoot },
-        worktreePath: activeThread?.worktreePath ?? null,
-      })
-    : null;
+  const gitCwd =
+    activeProject && !conversation
+      ? projectScriptCwd({
+          project: { cwd: activeProject.workspaceRoot },
+          worktreePath: activeThread?.worktreePath ?? null,
+        })
+      : null;
   const providerStatuses = resolveProvidersForCwd(
     (providerEnvironmentId === undefined
       ? undefined
@@ -1606,7 +1633,7 @@ export default function ChatView(props: ChatViewProps) {
       hasRuntime: activeRuntime !== null,
       activeProviderThreadId: serverThread?.activeProviderThreadId ?? null,
     });
-  const machineLocked = workspaceLocked || hasSecuredKeys;
+  const machineLocked = conversation || workspaceLocked || hasSecuredKeys;
   // onEnvironmentChange only retargets an unsent draft. machineLocked alone does not
   // rule out a started thread: one whose machine is offline never loads its
   // messages, so it would otherwise be offered a machine picker that does nothing.
@@ -2132,14 +2159,12 @@ export default function ChatView(props: ChatViewProps) {
     activeProviderStatus,
   );
   const providerStatusDismissed = useProviderStatusBannerDismissed(providerStatusDismissalKey);
-  const visibleProviderStatus = shouldShowProviderStatusBanner(
-    activeProviderStatus,
-    providerStatusDismissed,
-  )
-    ? activeProviderStatus
-    : null;
+  const visibleProviderStatus =
+    !conversation && shouldShowProviderStatusBanner(activeProviderStatus, providerStatusDismissed)
+      ? activeProviderStatus
+      : null;
   const hasTimelineTopBanner = Boolean(timelineThreadError) || visibleProviderStatus !== null;
-  const activeProjectCwd = activeProject?.workspaceRoot ?? null;
+  const activeProjectCwd = conversation ? null : (activeProject?.workspaceRoot ?? null);
   const activeThreadWorktreePath = activeThread?.worktreePath ?? null;
   const activeWorkspaceRoot = activeThreadWorktreePath ?? activeProjectCwd ?? undefined;
   const activeTerminalLaunchContext =
@@ -2152,7 +2177,7 @@ export default function ChatView(props: ChatViewProps) {
     }
   }, [environmentId, gitStatusCwd, liveIsGitRepo]);
   const knownIsGitRepo = liveIsGitRepo ?? recallCheckoutIsRepo(environmentId, gitStatusCwd);
-  const isGitRepo = knownIsGitRepo ?? true;
+  const isGitRepo = !conversation && (knownIsGitRepo ?? true);
   // A plain folder holding tracked repositories has turn diffs without being a Git repository.
   const diffAvailable =
     isGitRepo ||
@@ -2758,6 +2783,7 @@ export default function ChatView(props: ChatViewProps) {
     tracksGitRepositories: worktreeRepositoryChoices.tracksGitRepositories,
   });
   const showComposerContextStrip =
+    !conversation &&
     !embedded &&
     shouldShowComposerContextStrip({
       isDraftHeroState,
@@ -3687,6 +3713,7 @@ export default function ChatView(props: ChatViewProps) {
     setThreadError,
   });
   const { onSend, captureDetachedSend } = useComposerSend({
+    recipient,
     environmentId,
     workspaceMissing: missingWorkspace !== null,
     routeThreadKey,
@@ -4163,6 +4190,7 @@ export default function ChatView(props: ChatViewProps) {
       }}
     />
   ) : null;
+  const messagesLabel = draftId ? gt`New group in Messages` : gt`Open in Messages`;
   const panelToggleControlProps = {
     terminalAvailable: activeProject !== null,
     terminalOpen: terminalUiState.terminalOpen,
@@ -4267,6 +4295,7 @@ export default function ChatView(props: ChatViewProps) {
             {!rightPanelControlsAtRoot && !rightPanelControlsInPanel ? panelLayoutControls : null}
             {inlineRightPanelOwnsTitleBar ? threadPanelHeaderControl : null}
             <ChatHeader
+              conversationAddresses={serverProjection?.thread.conversationAddresses}
               activeThreadEnvironmentId={activeThread.environmentId}
               activeThreadId={activeThread.id}
               isServerThread={isServerThread}
@@ -4289,7 +4318,50 @@ export default function ChatView(props: ChatViewProps) {
                 ? { onOpenProjectSettings: handleOpenDraftProjectSettingsStable }
                 : {})}
               {...(threadFindEnabled ? { onFindInThread: openThreadFindStable } : {})}
-            />
+            >
+              {appleMessages && window.desktopBridge ? (
+                <div className="flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">
+                  {window.desktopBridge.messageLocation ? (
+                    <Button
+                      size="icon-sm"
+                      variant="ghost-muted"
+                      aria-label={gt`Add current location`}
+                      title={gt`Add current location`}
+                      onClick={() => {
+                        const composer = composerRef.current;
+                        void window.desktopBridge
+                          ?.messageLocation?.()
+                          .catch(() => null)
+                          .then((link) => {
+                            if (!composer || currentRouteThreadKeyRef.current !== routeThreadKey)
+                              return;
+                            if (link)
+                              composer.insertTextAtEnd(link, { ensureLeadingBoundary: true });
+                            else
+                              toastManager.add({ type: "error", title: gt`Location unavailable` });
+                          });
+                      }}
+                    >
+                      <MapPinIcon />
+                    </Button>
+                  ) : null}
+                  <Button
+                    size="sm"
+                    variant="ghost-muted"
+                    aria-label={messagesLabel}
+                    title={messagesLabel}
+                    onClick={() =>
+                      void ensureLocalApi().shell.openExternal(
+                        messagesUrl(serverProjection?.thread.conversationIdentifier),
+                      )
+                    }
+                  >
+                    <MessageCircleIcon />
+                    <span className="hidden @min-[32rem]/chat-header:inline">{messagesLabel}</span>
+                  </Button>
+                </div>
+              ) : null}
+            </ChatHeader>
           </header>
         )}
 
@@ -4346,6 +4418,7 @@ export default function ChatView(props: ChatViewProps) {
             >
               <ThreadWorkspaceMutationIdProvider workspace={threadWorkspace}>
                 <ThreadTimeline
+                  conversationMonths={serverProjection?.thread.conversationMonths}
                   turnNavigationRef={turnNavigationRef}
                   pendingApprovals={pendingApprovals}
                   heldApprovalRequestIds={heldApprovalRequestIds}
@@ -4509,11 +4582,52 @@ export default function ChatView(props: ChatViewProps) {
                             : undefined
                         }
                       >
-                        <DraftHeroHeadline
-                          draftId={draftId}
-                          activeProjectRef={activeProjectRef}
-                          activeProjectTitle={activeProject?.title ?? null}
-                        />
+                        {conversation ? (
+                          <MessageRecipientPicker
+                            key={routeThreadKey}
+                            environmentId={environmentId}
+                            messenger={!appleMessages}
+                            value={recipient}
+                            onChange={(next) => {
+                              const draft = useComposerDraftStore
+                                .getState()
+                                .getComposerDraft(composerDraftTarget);
+                              if (
+                                draftId &&
+                                next?.threadId &&
+                                !next.newConversation &&
+                                !draft?.prompt.trim() &&
+                                !draft?.files.length &&
+                                !draft?.images.length
+                              ) {
+                                void navigate({
+                                  to: "/$environmentId/$threadId",
+                                  params: buildThreadRouteParams(
+                                    scopeThreadRef(environmentId, next.threadId),
+                                  ),
+                                  replace: true,
+                                });
+                                return;
+                              }
+                              setDestination(
+                                next
+                                  ? {
+                                      key: routeThreadKey,
+                                      messenger: !appleMessages,
+                                      recipient: next,
+                                    }
+                                  : null,
+                              );
+                              if (next) scheduleComposerFocusStable();
+                            }}
+                          />
+                        ) : (
+                          <DraftHeroHeadline
+                            draftId={draftId}
+                            activeProjectRef={activeProjectRef}
+                            activeProjectTitle={activeProject?.title ?? null}
+                          />
+                        )}
                       </div>
                     </div>
                   ) : null}
@@ -4612,51 +4726,62 @@ export default function ChatView(props: ChatViewProps) {
                                 sendDisabledReason={
                                   !canOperateThread
                                     ? gt`This connection cannot change threads.`
-                                    : ((missingWorkspace && !queuedRunEdit.isEditing
-                                        ? gt`Workspace folder missing`
-                                        : null) ??
-                                      threadHandoffSendBlockReason(activeThreadShell, messages) ??
-                                      (isEnvironmentChanging
-                                        ? gt`Preparing machine`
-                                        : isRevertingCheckpoint
-                                          ? gt`Rewinding conversation`
-                                          : feedbackUploading
-                                            ? gt`Sending feedback`
-                                            : threadLoadError !== null
-                                              ? gt`Could not load conversation`
-                                              : threadDetailLoading
-                                                ? gt`Messages loading`
-                                                : worktreeSetupBlocksSend
-                                                  ? gt`Preparing worktree`
-                                                  : projectCloneSendBlockReason))
+                                    : conversation &&
+                                        (draftId ? !recipient : !canReplyToConversation(threadId))
+                                      ? draftId
+                                        ? gt`Choose a recipient`
+                                        : gt`Read only`
+                                      : ((missingWorkspace && !queuedRunEdit.isEditing
+                                          ? gt`Workspace folder missing`
+                                          : null) ??
+                                        threadHandoffSendBlockReason(activeThreadShell, messages) ??
+                                        (isEnvironmentChanging
+                                          ? gt`Preparing machine`
+                                          : isRevertingCheckpoint
+                                            ? gt`Rewinding conversation`
+                                            : feedbackUploading
+                                              ? gt`Sending feedback`
+                                              : threadLoadError !== null
+                                                ? gt`Could not load conversation`
+                                                : threadDetailLoading
+                                                  ? gt`Messages loading`
+                                                  : worktreeSetupBlocksSend
+                                                    ? gt`Preparing worktree`
+                                                    : projectCloneSendBlockReason))
                                 }
                                 isPreparingWorktree={isPreparingWorktree && !sendQueuesBehindSetup}
                                 scrollToEndShown={showScrollToBottom}
                                 bannerItems={
-                                  isDraftHeroState || composerBannerItems.length === 0
+                                  conversation ||
+                                  isDraftHeroState ||
+                                  composerBannerItems.length === 0
                                     ? EMPTY_COMPOSER_BANNER_ITEMS
                                     : composerBannerItems
                                 }
                                 usage={
-                                  <ChatUsage
-                                    usedTokens={activeContextWindow?.usedTokens ?? null}
-                                    maxTokens={activeContextWindow?.maxTokens ?? null}
-                                    usedPercentage={activeContextWindow?.usedPercentage ?? null}
-                                    autoCompactThreshold={
-                                      activeContextWindow?.autoCompactThreshold ?? null
-                                    }
-                                    providerInstanceId={activeProviderInstanceId}
-                                    model={activeUsageModel}
-                                    providers={providerStatuses}
-                                    sources={
-                                      serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES
-                                    }
-                                  />
+                                  !conversation && (
+                                    <ChatUsage
+                                      usedTokens={activeContextWindow?.usedTokens ?? null}
+                                      maxTokens={activeContextWindow?.maxTokens ?? null}
+                                      usedPercentage={activeContextWindow?.usedPercentage ?? null}
+                                      autoCompactThreshold={
+                                        activeContextWindow?.autoCompactThreshold ?? null
+                                      }
+                                      providerInstanceId={activeProviderInstanceId}
+                                      model={activeUsageModel}
+                                      providers={providerStatuses}
+                                      sources={
+                                        serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES
+                                      }
+                                    />
+                                  )
                                 }
-                                resumeCompactionTokens={resumeCompactionTokens}
+                                resumeCompactionTokens={
+                                  conversation ? null : resumeCompactionTokens
+                                }
                                 keepFullHistory={keepFullHistory}
                                 onToggleKeepFullHistory={toggleKeepFullHistoryStable}
-                                sideChatAvailable={sideChat.available}
+                                sideChatAvailable={!conversation && sideChat.available}
                                 sideChatDisabledReason={sideChatDisabledReason}
                                 onForkLatest={onForkLatest}
                                 onFreshSession={
@@ -4836,7 +4961,7 @@ export default function ChatView(props: ChatViewProps) {
                           </div>
                         </div>
                       </ComposerSurface.Shell>
-                      {isDraftHeroState && composerBannerItems.length > 0 ? (
+                      {!conversation && isDraftHeroState && composerBannerItems.length > 0 ? (
                         // Out of flow, like the headline, so a notice never moves the centered composer.
                         // Short windows keep the notice in flow so it can use the space above.
                         <div className="absolute inset-x-0 top-full flex flex-col gap-1 pt-4 [@media(max-height:34rem)]:static">

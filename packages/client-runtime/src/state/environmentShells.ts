@@ -4,6 +4,7 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
 import {
   ORCHESTRATION_V2_WS_METHODS,
+  isProviderConversation,
   type OrchestrationV2ShellSnapshot,
   type OrchestrationV2ShellStreamItem,
   type OrchestrationV2ThreadShell,
@@ -137,6 +138,38 @@ function withoutDeferredPullRequests(value: DeferredShellSnapshot): Orchestratio
   if (value.loadPullRequests === undefined) return value;
   const { loadPullRequests: _deferred, ...snapshot } = value;
   return snapshot;
+}
+
+// Keep triage through a cursor resume, but wait for a live, authorized Mac for names.
+function shellForCache(snapshot: OrchestrationV2ShellSnapshot): OrchestrationV2ShellSnapshot {
+  const projects = snapshot.projects.filter((p) => isProviderConversation(p.id));
+  if (!projects.length) return snapshot;
+  return {
+    ...snapshot,
+    projects: snapshot.projects.filter((p) => !isProviderConversation(p.id)),
+    threads: snapshot.threads
+      .filter(
+        (t) =>
+          !isProviderConversation(t.id) ||
+          t.pinnedAt ||
+          t.settledAt ||
+          t.snoozedAt ||
+          t.autoSettleDisabledAt ||
+          t.lastVisitedAt,
+      )
+      .map((t) =>
+        isProviderConversation(t.id)
+          ? {
+              ...t,
+              title: projects.find((p) => p.id === t.projectId)?.title ?? "",
+              latestVisibleMessage: null,
+              latestUserMessageAt: null,
+              conversationAlertAt: undefined,
+              conversationUnreadAt: undefined,
+            }
+          : t,
+      ),
+  };
 }
 
 const SHELL_SYNCHRONIZATION_ERROR_MESSAGE = msg("Could not synchronize environment data.");
@@ -301,7 +334,7 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
   );
   const cachedOrigin = Option.isSome(cached) ? cached.value.origin : undefined;
   const cachedSnapshot = Option.map(cached, ({ origin: _origin, ...rows }) =>
-    withoutDeferredPullRequests(rows),
+    shellForCache(withoutDeferredPullRequests(rows)),
   );
   const state = yield* SubscriptionRef.make<EnvironmentShellState>({
     ...EMPTY_SHELL_STATE,
@@ -360,7 +393,7 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
         lastPersisted = latest.value;
         return;
       }
-      const saved = yield* cache.saveShell(environmentId, snapshot, origin).pipe(
+      const saved = yield* cache.saveShell(environmentId, shellForCache(snapshot), origin).pipe(
         Effect.as(true),
         Effect.catch((error) =>
           Effect.logWarning("Could not persist environment shell cache.").pipe(
@@ -549,6 +582,25 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
     }),
   );
 
+  // The provider owns the private title and activity. T3 owns pins, visits and shelf state.
+  function withConversation(
+    stored: OrchestrationV2ThreadShell | undefined,
+    source: OrchestrationV2ThreadShell,
+  ): OrchestrationV2ThreadShell {
+    if (!stored || !source.latestUserMessageAt) return source;
+    const { title, createdAt, updatedAt, latestUserMessageAt, latestVisibleMessage } = source;
+    return {
+      ...stored,
+      title,
+      createdAt,
+      updatedAt,
+      latestUserMessageAt,
+      latestVisibleMessage,
+      conversationAlertAt: source.conversationAlertAt,
+      conversationUnreadAt: source.conversationUnreadAt,
+    };
+  }
+
   const applyLocked = Effect.fnUntraced(function* (
     items: ReadonlyArray<OrchestrationV2ShellStreamItem>,
     /** What an authoritative snapshot among the items descends from. */
@@ -640,7 +692,14 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
         ) {
           deletedThreads.set(item.threadId, item.sequence);
         }
-        deltas.push(item);
+        if (
+          item.kind === "thread.updated" &&
+          isProviderConversation(item.thread.id) &&
+          Option.isSome(next.snapshot)
+        ) {
+          const source = next.snapshot.value.threads.find((t) => t.id === item.thread.id);
+          deltas.push(source ? { ...item, thread: withConversation(item.thread, source) } : item);
+        } else deltas.push(item);
         continue;
       }
       // Snapshots can reset the cursor; completion markers change the sync status.
@@ -652,7 +711,30 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
         if (Option.isSome(next.snapshot)) {
           const wasWaiting = waiting;
           waiting = false;
-          const currentSnapshot = next.snapshot.value;
+          let currentSnapshot = next.snapshot.value;
+          if (item.conversations) {
+            const { project, threads, removed } = item.conversations;
+            const stored = new Map(
+              currentSnapshot.threads
+                .filter((t) => t.projectId === project.id)
+                .map((t) => [t.id, t]),
+            );
+            // With `removed`, the chats it and `threads` leave out are as they were.
+            const gone = removed && new Set([...removed, ...threads.map((t) => t.id)]);
+            currentSnapshot = reuseUnchangedThreadShells(currentSnapshot, {
+              ...currentSnapshot,
+              projects: [
+                ...currentSnapshot.projects.filter((p) => p.id !== project.id),
+                ...(project.archivedAt == null ? [project] : []),
+              ],
+              threads: [
+                ...currentSnapshot.threads.filter((t) =>
+                  gone ? !gone.has(t.id) : t.projectId !== project.id,
+                ),
+                ...threads.map((t) => withConversation(stored.get(t.id), t)),
+              ],
+            });
+          }
           const caughtUp =
             wasWaiting &&
             allowThroughSequence &&
@@ -668,7 +750,7 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
               : { ...caughtUp, eventLogId: item.eventLogId };
           next = {
             ...next,
-            snapshot: snapshot === currentSnapshot ? next.snapshot : Option.some(snapshot),
+            snapshot: snapshot === next.snapshot.value ? next.snapshot : Option.some(snapshot),
             status: "live",
             error: Option.none(),
             // A cache resume that caught up is as current as a snapshot for generation readers.
@@ -1256,6 +1338,8 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
           }),
         );
         const omission = {
+          includeConversations: true as const,
+          conversationChanges: true as const,
           ...(omitIdleSubagents ? { omitIdleSubagents: true as const } : {}),
           ...(omitOlderSettled ? { omitOlderSettled: true as const } : {}),
           compactShell: true as const,

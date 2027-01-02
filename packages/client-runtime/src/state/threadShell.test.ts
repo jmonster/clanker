@@ -15,7 +15,7 @@ import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { PrimaryConnectionTarget } from "../connection/model.ts";
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
@@ -25,7 +25,7 @@ import { presentThreadShell } from "./models.ts";
 import { applyShellStreamEvent } from "./shellReducer.ts";
 import { canSnooze, effectiveSnoozed } from "./threadSettled.ts";
 import { isThreadWorking } from "./threadInbox.ts";
-import { filterVisibleThreadListThreads } from "./threadList.ts";
+import { buildThreadListItems, filterVisibleThreadListThreads } from "./threadList.ts";
 import { resolveThreadListRowStatus, resolveThreadListStatus } from "./threadStatus.ts";
 import {
   childThreadInputsTitle,
@@ -95,6 +95,148 @@ function makeHarness(environmentIds: ReadonlyArray<EnvironmentId> = [environment
 }
 
 describe("v2 thread shell lists", () => {
+  it("groups conversations, settles an idle chat but the latest, and restores it under the same id", () => {
+    const start = Date.UTC(2026, 11, 1);
+    let now = start;
+    vi.useFakeTimers({ now });
+    const { registry, threads, snapshotAtom, threadGroupsEnabledAtom } = makeHarness();
+    const id = ThreadId.make("conversation:apple:42");
+    const latest = ThreadId.make("conversation:apple:43");
+    const publish = (at: number) =>
+      registry.set(snapshotAtom(environmentId), {
+        ...v2ShellSnapshot,
+        threads: [
+          v2ThreadShell,
+          {
+            ...v2ThreadShell,
+            id,
+            updatedAt: DateTime.makeUnsafe(at),
+            latestUserMessageAt: DateTime.makeUnsafe(at),
+          },
+          {
+            ...v2ThreadShell,
+            id: latest,
+            updatedAt: DateTime.makeUnsafe(start + 1),
+            latestUserMessageAt: DateTime.makeUnsafe(start + 1),
+          },
+        ],
+      });
+    const read = (keys: string[] = []) =>
+      buildThreadListItems({
+        threads: registry.get(threads.navigationThreadShellsAtom),
+        environmentId,
+        searchQuery: "",
+        now: DateTime.formatIso(DateTime.makeUnsafe(now)),
+        toggledGroupKeys: new Set(keys),
+      });
+    try {
+      registry.set(threadGroupsEnabledAtom(environmentId), false);
+      publish(start);
+      const stop = registry.mount(threads.navigationThreadShellsAtom);
+      const group = read().groupHeadings?.[0]?.heading;
+      expect(group).toMatchObject({ section: "active", collapsed: true });
+      expect(read().items.map((item) => item.thread.id)).toEqual([v2ThreadShell.id]);
+      expect(read([group!.group.id]).items.some((item) => item.thread.id === id)).toBe(true);
+      now += 6 * 86_400_000;
+      vi.advanceTimersByTime(now - start);
+      expect(read().groupHeadings?.map(({ heading }) => [heading.section, heading.count])).toEqual([
+        ["active", 1],
+        ["settled", 1],
+      ]);
+      expect(read([group!.group.id]).items.map((item) => item.thread.id)).toEqual([
+        latest,
+        v2ThreadShell.id,
+      ]);
+      publish(now);
+      expect(read([group!.group.id]).items.map((item) => item.thread.id)).toEqual([
+        id,
+        v2ThreadShell.id,
+      ]);
+      stop();
+    } finally {
+      registry.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps pins visible and folds unread conversations back after a visit", () => {
+    const now = Date.UTC(2026, 11, 1);
+    vi.useFakeTimers({ now });
+    const { registry, threads, snapshotAtom } = makeHarness();
+    const chat = (id: number, age: number) => {
+      const at = DateTime.makeUnsafe(now - age);
+      return {
+        ...v2ThreadShell,
+        id: ThreadId.make("conversation:apple:" + id),
+        createdAt: at,
+        updatedAt: at,
+        latestUserMessageAt: at,
+      };
+    };
+    const old = chat(1, 5000);
+    const recent = chat(2, 0);
+    const read = (keys: string[] = []) =>
+      buildThreadListItems({
+        threads: registry.get(threads.navigationThreadShellsAtom),
+        environmentId,
+        searchQuery: "",
+        now: DateTime.formatIso(DateTime.makeUnsafe(now)),
+        toggledGroupKeys: new Set(keys),
+        workingShelfEnabled: true,
+      });
+    try {
+      registry.set(snapshotAtom(environmentId), {
+        ...v2ShellSnapshot,
+        threads: [old, recent, v2ThreadShell],
+      });
+      const groupId = read().groupHeadings![0]!.heading.group.id;
+      expect(read([groupId]).items.map((item) => item.thread.id)).toEqual([
+        recent.id,
+        old.id,
+        v2ThreadShell.id,
+      ]);
+      registry.set(snapshotAtom(environmentId), {
+        ...v2ShellSnapshot,
+        threads: [
+          { ...old, pinnedAt: DateTime.makeUnsafe(now), pinOrderKey: "b" },
+          recent,
+          v2ThreadShell,
+        ],
+      });
+      expect(read().groupHeadings![0]!.heading.section).toBe("pinned");
+      expect(read().items.map((item) => item.thread.id)).toEqual([old.id, v2ThreadShell.id]);
+      expect(read([groupId]).items.map((item) => item.thread.id)).toEqual([
+        recent.id,
+        old.id,
+        v2ThreadShell.id,
+      ]);
+      const publishVisit = (visitedAt: number) =>
+        registry.set(snapshotAtom(environmentId), {
+          ...v2ShellSnapshot,
+          threads: [
+            { ...old, pinnedAt: DateTime.makeUnsafe(now), pinOrderKey: "b" },
+            {
+              ...recent,
+              conversationUnreadAt: recent.updatedAt,
+              lastVisitedAt: DateTime.makeUnsafe(visitedAt),
+            },
+            v2ThreadShell,
+          ],
+        });
+      publishVisit(now - 1);
+      expect(read().items.map((item) => item.thread.id)).toEqual([
+        recent.id,
+        old.id,
+        v2ThreadShell.id,
+      ]);
+      publishVisit(now);
+      expect(read().items.map((item) => item.thread.id)).toEqual([old.id, v2ThreadShell.id]);
+    } finally {
+      registry.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it("reads a machine's threads as ungrouped while its Thread groups setting is off", () => {
     const { registry, threads, snapshotAtom, threadGroupsEnabledAtom } = makeHarness([
       environmentId,

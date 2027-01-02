@@ -7,7 +7,8 @@ import type {
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 
-import { v2Projection, v2ThreadId } from "./orchestrationV2TestFixtures.ts";
+import { conversationHistory } from "./conversationHistory.ts";
+import { v2MessageRow, v2Projection, v2ThreadId } from "./orchestrationV2TestFixtures.ts";
 import {
   INITIAL_THREAD_HISTORY_AUTO_LOAD_STATE,
   resolveThreadHistoryPrefetchDistance,
@@ -70,6 +71,48 @@ function row(index: number) {
 }
 
 describe("threadHistoryMerge", () => {
+  it("can read forward from the beginning after live updates and dropping distant pages", () => {
+    const items = (start: number) =>
+      Array.from({ length: 80 }, (_, offset) => {
+        const n = start + offset;
+        const row = v2MessageRow(String(n), 100000 + n);
+        if (row.item.type !== "user_message") throw new Error("expected a message");
+        return {
+          ...row,
+          item: {
+            ...row.item,
+            participant: { outgoing: false, sender: null, historyKey: `0:${n}` },
+          },
+        };
+      });
+    const live = (start: number) => ({ ...v2Projection, visibleTurnItems: items(start) });
+    const read = (start: number, forward: boolean) => ({
+      forward,
+      page: {
+        snapshotSequence: 0,
+        items: items(start),
+        hasMoreHistory: false,
+        nextCursor: null,
+        detached: true as const,
+      },
+    });
+    const first = conversationHistory(live(400), EMPTY_THREAD_HISTORY_META, read(1, false));
+    const updated = conversationHistory(first.projection, first.history, { snapshot: live(401) });
+    expect(updated.projection.visibleTurnItems[0]?.sourceItemId).toBe("1");
+    expect(updated.history.gaps?.[0]?.cursor).toMatch(/^after:0:80:/);
+    let state = updated;
+    for (const start of [81, 161, 241, 321]) {
+      state = conversationHistory(state.projection, state.history, read(start, true));
+    }
+    expect(state.history.historyCursor).toMatch(/^0:161:/);
+    expect(state.projection.visibleTurnItems[0]?.sourceItemId).toBe("161");
+    const end = conversationHistory(state.projection, state.history, read(401, true));
+    expect(end.history.gaps).toBeUndefined();
+    expect(end.projection.visibleTurnItems.map((r) => r.sourceItemId)).toEqual(
+      Array.from({ length: 320 }, (_, i) => String(161 + i)),
+    );
+  });
+
   it("keeps each seam at its canonical ordinal when rendered rows fold or disappear", () => {
     const visible = [row(10), row(20), row(30)];
     const history = {

@@ -1,3 +1,4 @@
+import { messengerRoute } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
 import { readAloudController } from "../../speech/readAloud";
 import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
@@ -35,11 +36,12 @@ import {
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
 import type {
+  ConversationMonth,
   OrchestrationV2Run,
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
 import type { WorktreeSetupSnapshot } from "@t3tools/contracts/worktreeSetup";
-import { deriveTimelineMinimapItems } from "./timelineMinimapItems";
+import { deriveTimelineMinimapItems, type TimelineMinimapItem } from "./timelineMinimapItems";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   expandRunFold,
@@ -141,6 +143,7 @@ import { cn } from "~/lib/utils";
 import { type TimestampFormat } from "@t3tools/contracts/settings";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 
+import { conversationTimeline } from "@t3tools/client-runtime/thread-message-jump";
 import { TimelineMinimap } from "./TimelineMinimap";
 import {
   type TimelineRowSharedState,
@@ -280,6 +283,7 @@ export interface MessagesTimelineHistoryControls {
 }
 
 interface MessagesTimelineProps {
+  conversationMonths?: readonly ConversationMonth[] | undefined;
   pendingApprovals?: ReadonlyArray<PendingApproval>;
   heldApprovalRequestIds?: ReadonlySet<string> | undefined;
   respondingRequestIds?: TimelineRowSharedState["respondingRequestIds"];
@@ -510,6 +514,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   runningRunId = null,
   turnDiffSummaries,
   routeThreadKey,
+  conversationMonths,
   displayThreadKey,
   announceTurnStatus = true,
   onOpenToolDiff,
@@ -931,8 +936,15 @@ const ConversationTimeline = memo(function ConversationTimeline({
   );
   // Run status/timestamps change per stream event; keep them out of shared row context.
   const runs = useStableHandoffRuns(runsProp);
-  const minimapItems = deriveTimelineMinimapItems(rows);
-  const minimapRowIndices = minimapItems.map((item) => item.rowIndex);
+  const monthAnchors =
+    conversationMonths?.length && citationThreadRef
+      ? conversationTimeline(citationThreadRef.threadId, conversationMonths)
+      : undefined;
+  const {
+    items: minimapItems,
+    rowIndices: minimapRowIndices,
+    railIndices,
+  } = deriveTimelineMinimapItems(rows, monthAnchors);
   const restoreRowIndex = restoringThreadPosition
     ? (resolveTimelineOpeningTarget(rows, rememberedPosition, anchorLastUserMessage)?.index ?? -1)
     : -1;
@@ -1103,6 +1115,39 @@ const ConversationTimeline = memo(function ConversationTimeline({
   useImperativeHandle(turnNavigationRef, () => ({
     step: (direction) => minimapRef.current?.step(direction) ?? false,
   }));
+  const pendingMinimapJump = useRef<{ id: string; queued: boolean } | null>(null);
+  const selectMinimapItem = useStableCallback((item: TimelineMinimapItem) => {
+    if (item.rowIndex === null) {
+      if (!historyControls) return;
+      pendingMinimapJump.current = { id: item.id, queued: historyControls.loading };
+      if (!historyControls.loading) historyControls.onLoadEarlier(item.id);
+      return;
+    }
+    const loadedForJump = pendingMinimapJump.current?.id === item.id;
+    pendingMinimapJump.current = null;
+    navigateTimeline();
+    void listRef.current?.scrollToIndex({
+      index: item.rowIndex,
+      animated: !loadedForJump && !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
+    });
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- LegendList can scroll to a month only after its page mounts. Only one history request runs at a time.
+  useLayoutEffect(() => {
+    const pending = pendingMinimapJump.current;
+    if (!pending) return;
+    const target = minimapItems.find((item) => item.id === pending.id);
+    if (!target) pendingMinimapJump.current = null;
+    else if (target.rowIndex !== null || (pending.queued && !historyControls?.loading)) {
+      selectMinimapItem(target);
+    } else if (historyControls?.error) pendingMinimapJump.current = null;
+  }, [
+    minimapItems,
+    historyControls?.loading,
+    historyControls?.error,
+    selectMinimapItem,
+    pendingMinimapJump,
+  ]);
   const handleAnchorReady = (info: { anchorIndex: number | undefined }) => {
     if (anchorMessageId !== null && info.anchorIndex !== undefined) {
       onAnchorReady(anchorMessageId, info.anchorIndex);
@@ -1163,15 +1208,15 @@ const ConversationTimeline = memo(function ConversationTimeline({
     const visibleRange = resolveTimelineMinimapVisibleRange({ ...state, scroll });
     // Long threads share a strip between items; it is in view if any of them is.
     const stripsInView = new Set<HTMLSpanElement>();
-    for (const [index, item] of minimapItems.entries()) {
+    for (const [index, rowIndex] of minimapRowIndices.entries()) {
       const inView = isTimelineMinimapTurnVisible(
-        item.rowIndex,
-        minimapItems[index + 1]?.rowIndex,
+        rowIndex,
+        minimapRowIndices[index + 1],
         visibleRange.start,
         visibleRange.end,
       );
       if (!inView) continue;
-      const strip = minimapStripMap.get(item.id);
+      const strip = minimapStripMap.get(minimapItems[railIndices?.[index] ?? index]!.id);
       if (strip) stripsInView.add(strip);
     }
     for (const strip of visibleMinimapStrips.current) {
@@ -1194,7 +1239,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
       visibleEnd: currentRange.end,
       rowIndices: minimapRowIndices,
     });
-    minimapRef.current?.setCurrentIndex(nextCurrentIndex);
+    minimapRef.current?.setCurrentIndex(
+      nextCurrentIndex === null ? null : (railIndices?.[nextCurrentIndex] ?? nextCurrentIndex),
+    );
     // The exact bottom, not the follow re-arm zone: Next can still scroll inside that zone.
     minimapRef.current?.setAtEnd(
       viewport !== undefined &&
@@ -1268,6 +1315,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     (row) => (row.kind === "turn-fold" && !row.expanded ? row.runId : undefined),
   );
   const historyAutoLoadSuppressed =
+    Boolean(citationThreadRef && messengerRoute(citationThreadRef.threadId)) ||
     restoringThreadPosition ||
     settlingListIdentity !== null ||
     findActive ||
@@ -2089,14 +2137,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
                 hitStrip={minimapHitStrip}
                 stripMap={minimapStripMap}
                 onMarksRegroup={scheduleMinimapRefresh}
-                onSelect={(item) => {
-                  navigateTimeline();
-                  void listRef.current?.scrollToIndex({
-                    index: item.rowIndex,
-                    animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-                    viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
-                  });
-                }}
+                onSelect={selectMinimapItem}
               />
             ) : null}
           </TooltipScrollDismissArea>

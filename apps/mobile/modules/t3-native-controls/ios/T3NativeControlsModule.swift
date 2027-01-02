@@ -89,7 +89,21 @@ public final class T3NativeControlsModule: Module {
       ViewName("PressGuard")
     }
 
+    AsyncFunction("messageLinkPreview") { (text: String, promise: Promise) in
+      Task { @MainActor in
+        promise.resolve(await MessageLink.preview(text))
+      }
+    }
+
     // Small items that the user's phones and Macs share through iCloud Keychain.
+    AsyncFunction("messageLocation") { (promise: Promise) in
+      Task { @MainActor in
+        let request = MessageLocation()
+        let link = await request.link()
+        withExtendedLifetime(request) { promise.resolve(link) }
+      }
+    }
+
     AsyncFunction("sharedItems") { (service: String) -> [String] in
       let query = Self.sharedItem(service).merging([
         kSecMatchLimit as String: kSecMatchLimitAll,

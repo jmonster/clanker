@@ -236,6 +236,9 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   getPrivateConnectionPasses: () =>
     ipcRenderer.invoke(IpcChannels.GET_PRIVATE_CONNECTION_PASSES_CHANNEL),
   getSharedSettings: () => ipcRenderer.invoke(IpcChannels.GET_SHARED_SETTINGS_CHANNEL),
+  messageLinkPreview: (url) => ipcRenderer.invoke(IpcChannels.MESSAGE_LINK_PREVIEW_CHANNEL, url),
+  messageLocation: () => ipcRenderer.invoke(IpcChannels.MESSAGE_LOCATION_CHANNEL),
+  appleMessages: (action) => ipcRenderer.invoke(IpcChannels.APPLE_MESSAGES_CHANNEL, action),
   shareSettings: (copy) => ipcRenderer.invoke(IpcChannels.SHARE_SETTINGS_CHANNEL, copy),
   onSharedItemsChange: (listener) => {
     const wrappedListener = (_event: Electron.IpcRendererEvent, kind: string) => listener(kind);

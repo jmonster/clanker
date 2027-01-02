@@ -1,4 +1,10 @@
 import { createStore } from "zustand";
+import {
+  APPLE_MESSAGES_PROJECT_ID,
+  MESSENGER_PROJECT_ID,
+} from "@t3tools/contracts/orchestrationV2";
+import { messageLinkUrl } from "@t3tools/client-runtime/user-message";
+import { MessageLinkDraft } from "./MessageLink";
 import { copySnapshot } from "./copySnapshot";
 import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
@@ -1372,8 +1378,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     lockedInstanceId:
       activeThreadModelSelection?.instanceId ?? activeThread?.runtime?.providerInstanceId,
   });
+  const messenger = activeProjectId === MESSENGER_PROJECT_ID;
+  const conversation = messenger || activeProjectId === APPLE_MESSAGES_PROJECT_ID;
+  const linkDraft =
+    conversation && !messenger && !composerImages.length && !composerFiles.length
+      ? messageLinkUrl(prompt)
+      : null;
   const noProviderAvailable =
-    selectedProviderEntry === undefined && multipleModelSelections === null;
+    !conversation && selectedProviderEntry === undefined && multipleModelSelections === null;
   const providerCatalogPending = noProviderAvailable && !providerCatalogKnown;
   const showProviderUnavailable = noProviderAvailable && !providerCatalogPending;
   const providerSetupInstanceId = noProviderAvailable
@@ -1431,12 +1443,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   );
   const sendDisabledReason =
     externalSendDisabledReason ??
-    (multipleModelSelections?.length === 0 ? gt`Select at least one model.` : null) ??
-    (activePendingProgress
+    (conversation
       ? attachmentBlockReason
-      : (attachmentBlockReason ??
-        runtimeModeCeilingDenial ??
-        (multipleModelSelections === null ? providerSendBlockReason : null)));
+      : ((multipleModelSelections?.length === 0 ? gt`Select at least one model.` : null) ??
+        (activePendingProgress
+          ? attachmentBlockReason
+          : (attachmentBlockReason ??
+            runtimeModeCeilingDenial ??
+            (multipleModelSelections === null ? providerSendBlockReason : null)))));
   const isSendDisabled = sendDisabledReason !== null;
   const selectedProviderStatus = selectedProviderEntry?.snapshot ?? null;
   const selectedProviderSkills = selectedProviderStatus
@@ -1487,7 +1501,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   });
   const [promptCursorClamper] = useState(createPromptCursorClamper);
   const {
-    trigger: composerTrigger,
+    trigger: detectedTrigger,
     setTrigger: setComposerTrigger,
     editTrigger: editComposerTrigger,
     followCaret: followComposerCaret,
@@ -1498,6 +1512,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   } = useComposerTriggerState(() =>
     isLiteralPendingAnswer ? null : detectComposerTrigger(prompt, prompt.length),
   );
+  const composerTrigger = conversation ? null : detectedTrigger;
   const [composerMenuHighlight] = useState(createComposerMenuHighlight);
   const { clear: clearComposerHighlight } = composerMenuHighlight;
   const composerSuggestionId = useId();
@@ -2700,9 +2715,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     const snapshot = readComposerSnapshot();
     return {
       snapshot,
-      trigger: isLiteralPendingAnswer
-        ? null
-        : resolveComposerTrigger(snapshot.value, snapshot.expandedCursor),
+      trigger:
+        conversation || isLiteralPendingAnswer
+          ? null
+          : resolveComposerTrigger(snapshot.value, snapshot.expandedCursor),
     };
   };
 
@@ -3563,7 +3579,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     : composerControlsCollapsed
       ? 0
       : expandedControlsIconOnlyBlockCount;
-  const composerControls = (
+  const composerControls = conversation ? null : (
     <RuntimeModeLimitsTargetContext value={runtimeModeLimitsFor}>
       <ComposerControlsBar
         environmentId={environmentId}
@@ -5468,6 +5484,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 )}
                 {composerAttachmentMediaRow}
                 {composerAttachmentFileList}
+                {linkDraft ? (
+                  <MessageLinkDraft environmentId={environmentId} href={linkDraft} />
+                ) : null}
               </div>
 
               <div
@@ -5521,21 +5540,23 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     citationVoiceDraft={citationVoiceDraft}
                     onPaste={onComposerPasteStable}
                     placeholder={
-                      isComposerApprovalState
-                        ? activePendingApproval?.supportsFeedback
-                          ? gt`Send feedback to decline this request`
-                          : gt`Send a message to decline and redirect the agent`
-                        : activePendingProgress
-                          ? isChoiceOnlyPendingQuestion
-                            ? gt`Choose an option above`
-                            : activePendingProgress.activeQuestion?.options.length === 0
-                              ? gt`Type your answer`
-                              : gt`Type your own answer, or leave this blank to use the selected option`
-                          : projectSelectionRequired
-                            ? gt`Choose a project above to start a thread`
-                            : showProviderUnavailable
-                              ? gt`Enable a provider in Settings to send a message`
-                              : (offeredPromptSuggestion ?? m(DEFAULT_COMPOSER_PLACEHOLDER))
+                      conversation
+                        ? (activeThreadModelSelection?.model ?? "iMessage")
+                        : isComposerApprovalState
+                          ? activePendingApproval?.supportsFeedback
+                            ? gt`Send feedback to decline this request`
+                            : gt`Send a message to decline and redirect the agent`
+                          : activePendingProgress
+                            ? isChoiceOnlyPendingQuestion
+                              ? gt`Choose an option above`
+                              : activePendingProgress.activeQuestion?.options.length === 0
+                                ? gt`Type your answer`
+                                : gt`Type your own answer, or leave this blank to use the selected option`
+                            : projectSelectionRequired
+                              ? gt`Choose a project above to start a thread`
+                              : showProviderUnavailable
+                                ? gt`Enable a provider in Settings to send a message`
+                                : (offeredPromptSuggestion ?? m(DEFAULT_COMPOSER_PLACEHOLDER))
                     }
                     offerId={offer?.runId ?? null}
                     placeholderSuffix={

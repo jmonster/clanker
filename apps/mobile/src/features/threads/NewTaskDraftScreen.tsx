@@ -1,4 +1,5 @@
 import { createWorktreeWhileTyping } from "@t3tools/client-runtime/state/vcs";
+import { Linking } from "react-native";
 import { T, useGT, useMessages, Var } from "gt-react-native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { DraftEnvironmentControl } from "./DraftEnvironmentControl";
@@ -20,6 +21,18 @@ import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttac
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@t3tools/contracts/providerPolicy";
 import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import {
+  APPLE_MESSAGES_PROJECT_ID,
+  MESSENGER_PROJECT_ID,
+  isProviderConversation,
+} from "@t3tools/contracts/orchestrationV2";
+import { CommandId, MessageId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type MessageRecipient } from "@t3tools/contracts/rpc";
+import * as Effect from "effect/Effect";
+import { MessageRecipientPicker } from "./MessageRecipientPicker";
+import { threadEnvironment } from "../../state/threads";
+import { prepareTurnAttachments } from "../../lib/attachmentUpload";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
@@ -27,7 +40,11 @@ import * as Atom from "effect/reactivity/Atom";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
-import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import {
+  isAtomCommandInterrupted,
+  settlePromise,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import {
   CommonActions,
   StackActions,
@@ -44,10 +61,11 @@ import { KeyboardController, KeyboardStickyView } from "react-native-keyboard-co
 import { ComposerEditor, type ComposerEditorHandle } from "../../components/ComposerEditor";
 import { composerContextImportsAtom } from "../../state/use-composer-drafts";
 import { abortComposerDraftOperations } from "../../state/composerDraftOperations";
-import { composerContextSendBlockReason } from "../../lib/composerContext";
+import { composerContextSendBlockReason, uploadedComposerContext } from "../../lib/composerContext";
 import { ComposerInlineControl } from "../../components/ComposerToolbar";
 
 import {
+  uploadComposerAttachmentShared,
   composerAttachmentUploadBlockReason,
   composerAttachmentsStillUploading,
   composerAttachmentUploadsAtom,
@@ -211,11 +229,23 @@ export function NewTaskDraftScreen(props: {
   const flowKey = newTaskFlowKey(currentRoute);
   const { getShare, isLoading: isIncomingShareInboxLoading } = useIncomingShare();
   const { projectScopes, selectedProject, selectedProjectKey, setProject } = flow;
+  const messenger = selectedProject?.id === MESSENGER_PROJECT_ID;
+  const messages = selectedProject?.id === APPLE_MESSAGES_PROJECT_ID || messenger;
+  const [destination, setDestination] = useState<{
+    draft: string;
+    messenger: boolean;
+    recipient: MessageRecipient;
+  } | null>(null);
+  const recipient =
+    messages && destination?.draft === flow.draftKey && destination?.messenger === messenger
+      ? destination.recipient
+      : undefined;
+  const send = useAtomCommand(threadEnvironment.startTurn, { reportFailure: false });
   // selectedProject falls back to the environment's first project; remember only a chosen one.
   const hasExplicitProject =
     selectedProject !== null &&
     selectedProjectKey === scopedProjectKey(selectedProject.environmentId, selectedProject.id);
-  useRememberThreadProject(hasExplicitProject ? selectedProject : null);
+  useRememberThreadProject(hasExplicitProject && !messages ? selectedProject : null);
   const selectedProjectLabel = (() => {
     if (!selectedProject) return null;
     const scope = projectScopes.find((candidate) =>
@@ -607,7 +637,7 @@ export function NewTaskDraftScreen(props: {
   const { loadBranches } = flow;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- requests the selected project's branch list from the server once per project
   useEffect(() => {
-    if (!selectedProject) {
+    if (!selectedProject || isProviderConversation(selectedProject.id)) {
       loadedBranchesProjectKeyRef.current = null;
       return;
     }
@@ -697,6 +727,92 @@ export function NewTaskDraftScreen(props: {
     }
     const draft = getComposerDraftSnapshot(draftKey);
     if (appAtomRegistry.get(composerContextImportsAtom)[draftKey]) return null;
+    if (isProviderConversation(selectedProject.id)) {
+      if (
+        !recipient ||
+        !environmentConnected ||
+        attachmentBlockReason ||
+        (!draft.text.trim() && !draft.attachments.length)
+      )
+        return null;
+      const environmentId = selectedProject.environmentId;
+      const metadata = makeTurnCommandMetadata();
+      const messageId = MessageId.make(metadata.messageId);
+      flow.setSubmitting(true);
+      const sent = await settlePromise(async () => {
+        const prepared = await Effect.runPromise(
+          prepareTurnAttachments({
+            environmentId,
+            attachments: draft.attachments,
+            supportsImageUploads: true,
+            uploadAttachment: (attachment) =>
+              uploadComposerAttachmentShared(environmentId, attachment),
+          }),
+        );
+        if (
+          prepared.status !== "ready" ||
+          !navigation.isFocused() ||
+          flow.getSelectedProjectKey() !== scopedProjectKey(environmentId, selectedProject.id)
+        )
+          return null;
+        const result = await send({
+          environmentId,
+          input: {
+            commandId: CommandId.make(metadata.commandId),
+            creationSource: "mobile",
+            threadId:
+              recipient.threadId ?? ThreadId.make(`conversation:apple:new:${metadata.threadId}`),
+            ...(recipient.threadId && !recipient.newConversation
+              ? {}
+              : { recipient: recipient.address }),
+            message: {
+              messageId,
+              role: "user",
+              text: draft.text,
+              context: uploadedComposerContext(
+                draft.context,
+                draft.attachments,
+                prepared.attachments,
+              ),
+              attachments: prepared.attachments,
+            },
+            runtimeMode: flow.runtimeMode,
+            interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+            dispatchMode: "start",
+            resendAfterSocketLoss: false,
+          },
+        });
+        if (AsyncResult.isFailure(result)) {
+          if (!isAtomCommandInterrupted(result)) throw squashAtomCommandFailure(result);
+          return null;
+        }
+        if (!AsyncResult.isSuccess(result)) return null;
+        return result.value;
+      });
+      flow.setSubmitting(false);
+      if (AsyncResult.isFailure(sent)) {
+        Dialog.alert(
+          gt`Could not send message`,
+          errorDisplayMessage(squashAtomCommandFailure(sent), m) ??
+            gt`Check Messages on the Mac before sending again.`,
+        );
+        return null;
+      }
+      if (!sent.value) return null;
+      clearComposerDraftContent(draftKey, { deferAttachmentCleanup: true });
+      scheduleUnusedComposerAttachmentCleanup(draft.attachments);
+      const target =
+        recipient.threadId ??
+        ("conversationThreadId" in sent.value ? sent.value.conversationThreadId : undefined);
+      if (navigation.isFocused()) {
+        if (target)
+          navigation.dispatch(
+            CommonActions.setParams(submittedThreadParams(environmentId, target)),
+          );
+        else goBack();
+      }
+      return messageId;
+    }
     const modelSelection =
       resolveSelectableModelSelection(
         selectedEnvironmentServerConfig,
@@ -815,16 +931,19 @@ export function NewTaskDraftScreen(props: {
   if (!selectedProject) return null;
 
   const setupBlockReason =
-    isIncomingShareReady && !isImportingShare
-      ? cloneBlocksStart
-        ? gt`Wait for the project clone to finish.`
-        : flow.submitting
-          ? gt`Starting the thread…`
-          : flow.workspaceMode === "worktree" &&
-              (!flow.isGitRepoKnown || (flow.isGitRepo && !flow.selectedBranchName))
-            ? gt`Choose a base branch before creating a worktree.`
-            : null
-      : gt`Wait for shared content to finish importing.`;
+    messages && !environmentConnected
+      ? gt`Connect to your Mac to send a message.`
+      : isIncomingShareReady && !isImportingShare
+        ? cloneBlocksStart
+          ? gt`Wait for the project clone to finish.`
+          : flow.submitting
+            ? gt`Starting the thread…`
+            : !messages &&
+                flow.workspaceMode === "worktree" &&
+                (!flow.isGitRepoKnown || (flow.isGitRepo && !flow.selectedBranchName))
+              ? gt`Choose a base branch before creating a worktree.`
+              : null
+        : gt`Wait for shared content to finish importing.`;
   const chooseProject = () => {
     if (isComposerInteractionLocked) {
       return;
@@ -932,7 +1051,35 @@ export function NewTaskDraftScreen(props: {
   );
   // The nested hero scroll view does not receive UIKit's automatic navigation inset in split columns.
   const heroViewport = (headerInset: number, bottomInset: number, viewportHeight: number) =>
-    viewportHeight < SHORT_DRAFT_VIEWPORT_HEIGHT ? null : (
+    messages ? (
+      <MessageRecipientPicker
+        key={flow.draftKey}
+        messenger={messenger}
+        environmentId={selectedProject.environmentId}
+        headerInset={headerInset}
+        bottomInset={bottomInset}
+        locked={isComposerInteractionLocked}
+        selected={recipient ?? null}
+        onSelect={(next) => {
+          if (!flow.draftKey || isComposerInteractionLocked) return;
+          if (
+            next?.threadId &&
+            !next.newConversation &&
+            !flow.prompt.trim() &&
+            !flow.attachments.length
+          ) {
+            navigation.dispatch(
+              CommonActions.setParams(
+                submittedThreadParams(selectedProject.environmentId, next.threadId),
+              ),
+            );
+            return;
+          }
+          setDestination(next ? { draft: flow.draftKey, messenger, recipient: next } : null);
+          if (next) promptInputRef.current?.focus();
+        }}
+      />
+    ) : viewportHeight < SHORT_DRAFT_VIEWPORT_HEIGHT ? null : (
       <NativeScrollEdgeEffectsContext
         value={{ top: "hidden", bottom: "hidden", left: "hidden", right: "hidden" }}
       >
@@ -1122,7 +1269,12 @@ export function NewTaskDraftScreen(props: {
     </View>
   );
 
-  if (!flow.selectedModel) {
+  const selection = messenger
+    ? { instanceId: ProviderInstanceId.make("facebook-messenger"), model: "Messenger" }
+    : messages
+      ? { instanceId: ProviderInstanceId.make("apple-messages"), model: "iMessage" }
+      : flow.selectedModel;
+  if (!selection) {
     return (
       <ThreadScreenFallback header={<AppBar title={gt`New thread`} onBack={goBack} />}>
         <KeyboardStickyView pointerEvents="box-none" style={{ flex: 1 }}>
@@ -1158,8 +1310,12 @@ export function NewTaskDraftScreen(props: {
     {
       environmentId: selectedProject.environmentId,
       projectId: selectedProject.id,
-      threadId: ThreadId.make(creationMetadata.threadId),
-      modelSelection: flow.selectedModel,
+      threadId: ThreadId.make(
+        messages
+          ? `${selectedProject.id}:new:${creationMetadata.threadId}`
+          : creationMetadata.threadId,
+      ),
+      modelSelection: selection,
       runtimeMode: flow.runtimeMode,
       interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
       branch: flow.selectedBranchName,
@@ -1173,16 +1329,38 @@ export function NewTaskDraftScreen(props: {
       <ThreadScreenBinding
         environmentId={selectedProject.environmentId}
         header={
-          <DraftThreadHeader thread={thread} project={selectedProject} cwd={flow.workspaceCwd} />
+          messages ? (
+            <AppBar
+              title={gt`New message`}
+              actions={
+                messenger
+                  ? []
+                  : [
+                      {
+                        icon: "person.2",
+                        accessibilityLabel: gt`New group in Messages`,
+                        onPress: () => void Linking.openURL("sms:"),
+                      },
+                    ]
+              }
+              subtitle={selectedEnvironmentLabel}
+              onBackToList={goBack}
+            />
+          ) : (
+            <DraftThreadHeader thread={thread} project={selectedProject} cwd={flow.workspaceCwd} />
+          )
         }
         draftMode={{
           content: heroViewport,
-          controls: draftControls,
+          controls: messages ? () => null : draftControls,
           editorRef: promptInputRef,
-          sendBlockedReason: setupBlockReason,
+          sendBlockedReason:
+            messages && !recipient && flow.prompt.trim()
+              ? gt`Choose a recipient`
+              : setupBlockReason,
           interactionLocked: isComposerInteractionLocked,
         }}
-        canOperateThread={canOperate}
+        canOperateThread={canOperate && (!messages || Boolean(recipient))}
         selectedThread={thread}
         selectedThreadDetailRef={null}
         contentPresentation={{ kind: "ready" }}
@@ -1219,8 +1397,8 @@ export function NewTaskDraftScreen(props: {
         isSavingQueuedEdit={false}
         onCancelQueuedRunEdit={() => {}}
         onRemoveQueuedEditAttachment={() => {}}
-        projectWorkspaceRoot={selectedProject.workspaceRoot}
-        threadCwd={flow.workspaceCwd}
+        projectWorkspaceRoot={messages ? null : selectedProject.workspaceRoot}
+        threadCwd={messages ? null : flow.workspaceCwd}
         selectedThreadQueueCount={0}
         queuedMessages={[]}
         dispatchingMessageId={null}
@@ -1239,7 +1417,7 @@ export function NewTaskDraftScreen(props: {
         offersSideChat={false}
         onSendCommand={async () => null}
         onReconnectEnvironment={() => onReconnectEnvironment(selectedProject.environmentId)}
-        canSwitchThreadProvider
+        canSwitchThreadProvider={!messages}
         onRespondToApproval={async () => {}}
         onSelectUserInputOption={() => {}}
         onChangeUserInputCustomAnswer={() => {}}

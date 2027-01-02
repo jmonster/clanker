@@ -1,10 +1,14 @@
+import * as AppleMessages from "../clanker/AppleMessages.ts";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { remapComposerContextAttachments } from "@t3tools/shared/composerContextReferences";
 import { appendUserInputAttachmentPaths } from "../provider/userInputAttachments.ts";
-import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
-import type { CommandId } from "@t3tools/contracts/baseSchemas";
-import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
-import type { OrchestrationV2Command } from "@t3tools/contracts/orchestrationV2";
+import { AuthProvidersManageScope, AuthAccessWriteScope } from "@t3tools/contracts/auth";
+import {
+  isProviderConversation,
+  type OrchestrationV2Command,
+} from "@t3tools/contracts/orchestrationV2";
+import { type ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import { type CommandId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
@@ -141,8 +145,39 @@ export const withQueuedAttachmentsOnSignOutText = Effect.fn(
  */
 export const dispatchCommand = Effect.fn("ThreadMessageIntake.dispatchCommand")(function* (
   incoming: OrchestrationV2Command,
-  sender: { readonly managesProviders: boolean },
+  sender: {
+    readonly managesProviders: boolean;
+    readonly conversations?: AppleMessages.ConversationAccess | undefined;
+  },
 ) {
+  if ("threadId" in incoming && isProviderConversation(incoming.threadId)) {
+    if (!sender.conversations) return yield* rpcAuthorizationError(AuthAccessWriteScope);
+    if (incoming.type === "message.dispatch")
+      return yield* AppleMessages.reply(incoming, sender.conversations);
+    switch (incoming.type) {
+      case "thread.pin":
+      case "thread.unpin":
+      case "thread.pin.reorder":
+      case "thread.active.reorder":
+      case "thread.settle":
+      case "thread.unsettle":
+      case "thread.snooze":
+      case "thread.unsnooze":
+      case "thread.auto-settle.set":
+      case "thread.mark-unread":
+      case "thread.visit":
+        yield* AppleMessages.ensureThread(
+          yield* ThreadManagement.ThreadManagementService,
+          incoming.threadId,
+          sender.conversations.latestMessageAt?.(incoming.threadId),
+        );
+        break;
+      default:
+        return yield* new AttachmentClaims.AttachmentClaimError({
+          message: "This action is unavailable for a personal conversation.",
+        });
+    }
+  }
   const command =
     incoming.type === "message.dispatch"
       ? yield* withGuestAttachments(incoming)

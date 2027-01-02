@@ -51,7 +51,7 @@ import {
 } from "./baseSchemas.ts";
 import { AuthMcpClientAccess } from "./auth.ts";
 import { AssetImageDimensions } from "./assets.ts";
-import { ChatAttachment } from "./chatAttachment.ts";
+import { ChatAttachment, ChatAttachmentId } from "./chatAttachment.ts";
 import { ThreadGuestShare } from "./guestShare.ts";
 import { StoredThreadTags, ThreadTag } from "./threadTags.ts";
 import { ThreadTitleRegenerationOutcome } from "./threadTitle.ts";
@@ -142,6 +142,31 @@ export type OrchestrationV2LinkOrigin = typeof OrchestrationV2LinkOrigin.Type;
 export const linkOriginIsFenced = (origin: OrchestrationV2LinkOrigin) =>
   origin.access !== "full-access" && origin.adopted !== true;
 
+export const MESSENGER_PROJECT_ID = ProjectId.make("conversation:messenger");
+export const messengerRoute = (id: string) =>
+  /^conversation:messenger:([1-9]\d*):([1-9]\d*)$/.exec(id);
+export const canReplyToConversation = (id: string) =>
+  Boolean(messengerRoute(id) || conversationRoute(id));
+export const APPLE_MESSAGES_PROJECT_ID = ProjectId.make("conversation:apple");
+export const isNewConversation = (id: string) => /^conversation:apple:new:[a-f0-9-]{36}$/i.test(id);
+export const isProviderConversation = (id: string) => id.startsWith("conversation:");
+export const conversationRoute = (id: string) =>
+  /^conversation:apple:([1-9]\d*):([a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12})$/.exec(id);
+/**
+ * A chat stays settled until its next message. No command marks that message, so nothing clears
+ * the stored settle: it holds only while it is the later of the two.
+ */
+export const conversationSettleHolds = (
+  thread: {
+    readonly settledOverride: "settled" | "active" | null;
+    readonly settledAt: DateTime.Utc | null;
+  },
+  latestMessageAt: DateTime.Utc,
+) =>
+  thread.settledOverride === "settled" &&
+  thread.settledAt !== null &&
+  thread.settledAt.epochMilliseconds > latestMessageAt.epochMilliseconds;
+
 /** Whether a thread arrived here through a move from a linked environment. */
 export const isMovedThreadId = (threadId: string) => threadId.startsWith("thread:import:");
 
@@ -169,6 +194,42 @@ export const OrchestrationV2LinkedSender = Schema.Struct({
   receiverLabel: Schema.optional(Schema.String),
 });
 export type OrchestrationV2LinkedSender = typeof OrchestrationV2LinkedSender.Type;
+
+export const ConversationMonth = Schema.Struct({
+  date: Schema.Number,
+  guid: Schema.String,
+  activity: NonNegativeInt,
+});
+export type ConversationMonth = typeof ConversationMonth.Type;
+
+export const ConversationParticipant = Schema.Struct({
+  historyKey: Schema.optionalKey(Schema.String),
+  outgoing: Schema.Boolean,
+  sender: Schema.NullOr(Schema.String),
+  quote: Schema.optionalKey(Schema.String),
+  reactions: Schema.optionalKey(Schema.Array(Schema.String)),
+  edited: Schema.optionalKey(Schema.Boolean),
+  effect: Schema.optionalKey(Schema.String),
+  /** How the user's own message went, when that was not iMessage. */
+  service: Schema.optionalKey(Schema.String),
+  delivery: Schema.optionalKey(Schema.Literals(["pending", "sent", "delivered", "read", "failed"])),
+  /** A change to the conversation in place of a message. Clients pass over kinds they don't know. */
+  event: Schema.optionalKey(
+    Schema.Struct({
+      kind: Schema.String,
+      /** The person added or removed, or the conversation's new name. */
+      subject: Schema.optionalKey(Schema.String),
+    }),
+  ),
+});
+export type ConversationParticipant = typeof ConversationParticipant.Type;
+
+export const ConversationLinkPreview = Schema.Struct({
+  title: Schema.optionalKey(Schema.String),
+  summary: Schema.optionalKey(Schema.String),
+  imageId: Schema.optionalKey(ChatAttachmentId),
+});
+export type ConversationLinkPreview = typeof ConversationLinkPreview.Type;
 
 /**
  * A thread that something came from or is about. `environmentId` is absent for a thread in this
@@ -624,6 +685,9 @@ export const sameThreadGroup = (
 ) => a?.id === b?.id && a?.name === b?.name && iconKey(a?.icon) === iconKey(b?.icon);
 
 export const OrchestrationV2AppThread = Schema.Struct({
+  conversationMonths: Schema.optionalKey(Schema.Array(ConversationMonth)),
+  conversationIdentifier: Schema.optionalKey(Schema.String),
+  conversationAddresses: Schema.optionalKey(Schema.Array(Schema.String)),
   ...OrchestrationV2CreationFields,
   id: ThreadId,
   projectId: ProjectId,
@@ -2335,6 +2399,8 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       ...base,
       ...OrchestrationV2CreationFields,
       type: Schema.Literal("user_message"),
+      participant: Schema.optionalKey(ConversationParticipant),
+      linkPreview: Schema.optionalKey(ConversationLinkPreview),
       messageId: MessageId,
       scheduledTaskId: Schema.optional(ScheduledTaskId),
       senderThreadId: Schema.optional(ThreadId),
@@ -2920,6 +2986,8 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   pendingGuestMessageCount: Schema.optional(NonNegativeInt),
   latestVisibleMessage: Schema.NullOr(OrchestrationV2LatestVisibleMessageSummary),
   latestUserMessageAt: Schema.NullOr(Schema.DateTimeUtc),
+  conversationAlertAt: Schema.optional(Schema.DateTimeUtc),
+  conversationUnreadAt: Schema.optional(Schema.DateTimeUtc),
   /** Excludes wakes and agent messages that advance latestUserMessageAt through the user role. */
   latestUserAuthoredMessageAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   hasActionableProposedPlan: Schema.Boolean,
@@ -3028,6 +3096,8 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   pendingGuestMessageCount: OrchestrationV2ThreadShell.fields.pendingGuestMessageCount,
   latestVisibleMessage: Schema.optionalKey(OrchestrationV2ThreadShell.fields.latestVisibleMessage),
   latestUserMessageAt: Schema.optionalKey(OrchestrationV2ThreadShell.fields.latestUserMessageAt),
+  conversationAlertAt: OrchestrationV2ThreadShell.fields.conversationAlertAt,
+  conversationUnreadAt: OrchestrationV2ThreadShell.fields.conversationUnreadAt,
   latestUserAuthoredMessageAt: OrchestrationV2ThreadShell.fields.latestUserAuthoredMessageAt,
   hasActionableProposedPlan: Schema.optionalKey(
     OrchestrationV2ThreadShell.fields.hasActionableProposedPlan,
@@ -3188,6 +3258,14 @@ export type OrchestrationV2ShellResumable = typeof OrchestrationV2ShellResumable
 export const OrchestrationV2ShellStreamItemBase = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("synchronized"),
+    conversations: Schema.optionalKey(
+      Schema.Struct({
+        project: OrchestrationProjectShell,
+        threads: Schema.Array(OrchestrationV2ThreadShell),
+        /** Present when `threads` holds only the chats that changed: the chats that left. */
+        removed: Schema.optionalKey(Schema.Array(ThreadId)),
+      }),
+    ),
     /** Verified replay high-water sequence caught up through before live events. */
     throughSequence: Schema.optionalKey(NonNegativeInt),
     eventLogId: EventLogId,
@@ -3510,6 +3588,8 @@ export const OrchestrationV2ThreadShellJson = OrchestrationV2ThreadShell.mapFiel
   pendingRuntimeRequest: Schema.NullOr(OrchestrationV2PendingRuntimeRequestSummaryJson),
   latestVisibleMessage: Schema.NullOr(OrchestrationV2LatestVisibleMessageSummaryJson),
   latestUserMessageAt: Schema.NullOr(Schema.DateTimeUtcFromString),
+  conversationAlertAt: Schema.optional(Schema.DateTimeUtcFromString),
+  conversationUnreadAt: Schema.optional(Schema.DateTimeUtcFromString),
   latestUserAuthoredMessageAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
   createdAt: Schema.DateTimeUtcFromString,
   updatedAt: Schema.DateTimeUtcFromString,
@@ -4053,6 +4133,7 @@ export const OrchestrationV2Command = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("message.dispatch"),
+    recipient: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(254))),
     notification: Schema.optional(OrchestrationV2Notification),
     /** Sends this pending guest message; the server uses the guest's text, not `text`. */
     guestMessageId: Schema.optional(GuestMessageId),
@@ -4779,6 +4860,7 @@ export type OrchestrationV2ThreadLaunchResult = typeof OrchestrationV2ThreadLaun
 
 export const OrchestrationV2DispatchCommandResult = Schema.Struct({
   sequence: NonNegativeInt,
+  conversationThreadId: Schema.optionalKey(ThreadId),
 });
 export type OrchestrationV2DispatchCommandResult = typeof OrchestrationV2DispatchCommandResult.Type;
 
@@ -4814,6 +4896,9 @@ export type OrchestrationV2GetThreadProjectionInput =
   typeof OrchestrationV2GetThreadProjectionInput.Type;
 
 export const OrchestrationV2SubscribeShellInput = Schema.Struct({
+  includeConversations: Schema.optionalKey(Schema.Literal(true)),
+  /** After a service's first list, send only the chats that changed. */
+  conversationChanges: Schema.optionalKey(Schema.Literal(true)),
   afterSequence: Schema.optionalKey(NonNegativeInt),
   eventLogId: EventLogId,
   /**

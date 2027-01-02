@@ -9,13 +9,14 @@ import {
   selectPairingEndpoint,
 } from "@t3tools/client-runtime/environment-access";
 import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { messengerGroup } from "@t3tools/client-runtime/state/thread-groups";
 
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { SessionPermissions } from "./SessionPermissions";
 import { Navigate, useLocation, useNavigate } from "@tanstack/react-router";
 import { ChevronRightIcon, EllipsisIcon, PencilIcon, PinIcon, PinOffIcon } from "lucide-react";
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Fragment, type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import {
   AuthAccessReadScope,
@@ -26,7 +27,12 @@ import {
   type AuthPairingCredentialResult,
 } from "@t3tools/contracts/auth";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { DesktopServerExposureState, DesktopWslState } from "@t3tools/contracts/ipc";
+import type {
+  AppleMessagesAction,
+  AppleMessagesState,
+  DesktopServerExposureState,
+  DesktopWslState,
+} from "@t3tools/contracts/ipc";
 import { allowsPreviewTunnel, isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import type { AdvertisedEndpoint } from "@t3tools/contracts/remoteAccess";
 import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
@@ -298,6 +304,84 @@ function AccessSettings() {
         />
       )}
     </SettingsPageContainer>
+  );
+}
+
+function PersonalMessagesRows() {
+  const gt = useGT();
+  const configure = window.desktopBridge?.appleMessages;
+  const [state, setState] = useState<typeof AppleMessagesState.Type | "error" | null>(null);
+  const [busy, setBusy] = useState(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Read the signed helper's Mac-only preference when opening Sharing & access.
+  useEffect(() => {
+    void configure?.("status").then(setState, () => setState("error"));
+  }, [configure]);
+  if (!configure || !state) return null;
+  const access = state === "error" ? "error" : state.access;
+  const change = (action: typeof AppleMessagesAction.Type) => {
+    setBusy(true);
+    void configure(action)
+      .then(setState, () => setState("error"))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <>
+      <SettingsRow
+        title={gt`Apple Messages`}
+        description={gt`Read and send messages from this Mac on paired devices. Setup requests access to Messages, Contacts and Automation.`}
+        status={
+          busy ? (
+            gt`Checking permissions…`
+          ) : access === "error" ? (
+            gt`Something went wrong.`
+          ) : access !== "on" && access !== "off" ? (
+            <span className="flex items-center gap-2">
+              {gt`Allow access in System Settings, then turn this on again.`}
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => change("enable")}
+              >{gt`Retry`}</Button>
+            </span>
+          ) : null
+        }
+        control={
+          <Switch
+            aria-label={gt`Apple Messages`}
+            checked={access !== "off" && access !== "error"}
+            disabled={busy}
+            onCheckedChange={(value) => change(value ? "enable" : "disable")}
+          />
+        }
+      />
+      {state !== "error" && state.access === "on" ? (
+        <SettingsRow
+          title={gt`Message previews`}
+          description={gt`Show one line of the latest message under each conversation on this Mac and paired devices.`}
+          control={
+            <Switch
+              aria-label={gt`Message previews`}
+              checked={state.previews}
+              disabled={busy}
+              onCheckedChange={(value) => change(value ? "showPreviews" : "hidePreviews")}
+            />
+          }
+        />
+      ) : null}
+      <SettingsRow
+        title={messengerGroup.name}
+        control={
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => change("manageMessenger")}
+          >
+            <T>Manage</T>
+          </Button>
+        }
+      />
+    </>
   );
 }
 
@@ -1319,6 +1403,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                 {renderEndpointRows()}
                 {renderTailscaleRow()}
                 {renderWslRow()}
+                {canWriteAccess ? <PersonalMessagesRows /> : null}
               </>
             ) : canManageLocalBackend ? (
               renderDisabledNetworkAccessRow()

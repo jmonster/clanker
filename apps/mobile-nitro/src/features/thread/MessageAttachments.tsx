@@ -2,6 +2,7 @@ import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments"
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { conversationPhotoUrl } from "@t3tools/contracts/assets";
 import { imageMimeType } from "@t3tools/shared/image";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { videoMimeType } from "@t3tools/shared/video";
@@ -90,7 +91,8 @@ export function AttachmentImage(props: {
   const { environmentId } = props.threadRef;
   const resource = attachmentResource(attachment);
   const state = useAssetUrlState(environmentId, resource);
-  const url = state._tag === "Success" ? state.url : null;
+  const url =
+    state._tag === "Success" ? conversationPhotoUrl(attachment.id, state.url, "thumbnail") : null;
   const loader = useAssetImageLoader(environmentId, resource, state);
   const cacheKey = `${props.threadRef.environmentId}:attachment:${attachment.id}`;
   const serverDimensions = state._tag === "Success" ? state.imageDimensions : undefined;
@@ -123,7 +125,7 @@ export function AttachmentImage(props: {
         ? { width: Math.min(fit, 480), height: Math.round(Math.min(fit, 480) / 1.3) }
         : displaySize(fit, dimensions);
   const style = { background: props.background, cornerRadius: props.cornerRadius };
-  if (url === null || loader === null) {
+  if (url === null || loader === null || state._tag !== "Success") {
     return (
       <View layout={{ ...layout, alignItems: "center", justifyContent: "center" }} style={style}>
         {state._tag === "Failure" ? null : <ActivityIndicator />}
@@ -131,7 +133,7 @@ export function AttachmentImage(props: {
     );
   }
   return (
-    <MediaMenu url={url} media={{ name: attachment.name, mimeType: attachment.mimeType }}>
+    <MediaMenu url={state.url} media={{ name: attachment.name, mimeType: attachment.mimeType }}>
       <Pressable onPress={() => open(attachment, props.gallery, views)}>
         <Image
           ref={(view: NativeView | null) => {

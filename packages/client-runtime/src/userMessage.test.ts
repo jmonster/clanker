@@ -1,15 +1,72 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "@effect/vitest";
+import { vi } from "vite-plus/test";
 
-import { GuestMessageId } from "@t3tools/contracts/baseSchemas";
 import { ComposerContextId } from "@t3tools/contracts/composerContext";
+import { EnvironmentId, GuestMessageId } from "@t3tools/contracts/baseSchemas";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
+import { EnvironmentQueryStore } from "./state/queryPersistence.ts";
 import {
+  makeMessageLinkPreviews,
   resolveUserMessageDelivery,
   resolveUserMessageFileCards,
   resolveUserMessageGrouping,
   resolveUserMessagePresentation,
   withLiteralBareMarkers,
 } from "./userMessage.ts";
+
+describe("message link previews", () => {
+  it.effect(
+    "restores a sent preview in a reopened conversation without fetching the link again",
+    () =>
+      Effect.gen(function* () {
+        const environmentId = EnvironmentId.make("env-mac");
+        const href = "https://example.com/report";
+        const preview = { title: "Report", image: "data:image/jpeg;base64,ZmFrZQ==" };
+        const records = new Map<string, string>();
+        const runtime = Atom.runtime(
+          Layer.succeed(EnvironmentQueryStore, {
+            load: (environmentId, key) =>
+              Effect.sync(() => Option.fromNullishOr(records.get(`${environmentId}:${key}`))),
+            save: (environmentId, key, payload) =>
+              Effect.sync(() => {
+                records.set(`${environmentId}:${key}`, payload);
+              }),
+          }),
+        );
+        const composing = AtomRegistry.make();
+        const reopened = AtomRegistry.make();
+        const fetchPreview = vi.fn(async () => preview);
+        try {
+          const sendPreview = makeMessageLinkPreviews(composing, runtime, fetchPreview).prepareSend(
+            environmentId,
+            href,
+          );
+          expect(sendPreview).toBeDefined();
+          yield* Effect.promise(async () => sendPreview?.());
+
+          const history = makeMessageLinkPreviews(reopened, runtime, fetchPreview);
+          const restored = yield* AtomRegistry.toStream(
+            reopened,
+            history.cached(environmentId, href),
+          ).pipe(
+            Stream.filter((value) => value !== null),
+            Stream.runHead,
+          );
+          expect(restored).toEqual(Option.some(preview));
+          expect(fetchPreview).toHaveBeenCalledTimes(1);
+        } finally {
+          composing.dispose();
+          reopened.dispose();
+        }
+      }),
+  );
+});
 
 describe("resolveUserMessageFileCards", () => {
   const file = {

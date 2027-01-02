@@ -73,6 +73,23 @@ export const DesktopUpdateStatusSchema = Schema.Literals([
 ]);
 export const DesktopRuntimeArchSchema = Schema.Literals(["arm64", "x64", "other"]);
 export const DesktopThemeSchema = Schema.Literals(["light", "dark", "system"]);
+export const MessageLinkPreview = Schema.Struct({
+  title: Schema.optionalKey(Schema.String),
+  image: Schema.optionalKey(Schema.String),
+});
+export type MessageLinkPreview = typeof MessageLinkPreview.Type;
+export const AppleMessagesAction = Schema.Literals([
+  "manageMessenger",
+  "status",
+  "enable",
+  "disable",
+  "showPreviews",
+  "hidePreviews",
+]);
+export const AppleMessagesState = Schema.Struct({
+  access: Schema.Literals(["on", "off", "AllFiles", "Contacts", "Automation"]),
+  previews: Schema.Boolean,
+});
 export const DesktopUpdateChannelSchema = Schema.Literals(["latest", "nightly"]);
 export const DesktopAppStageLabelSchema = Schema.Literals(["Alpha", "Beta", "Dev", "Nightly"]);
 
@@ -1221,6 +1238,11 @@ export interface DesktopBridge {
   };
   /** The passes of the user's other Macs, each a `PrivateConnectionPass` as JSON. */
   getPrivateConnectionPasses?: () => Promise<readonly string[]>;
+  messageLinkPreview?: (url: string) => Promise<MessageLinkPreview | null>;
+  messageLocation?: () => Promise<string | null>;
+  appleMessages?: (
+    action: typeof AppleMessagesAction.Type,
+  ) => Promise<typeof AppleMessagesState.Type | null>;
   /** Each device's copy of the app's settings, from iCloud Keychain. Null where there is none. */
   getSharedSettings?: () => Promise<{
     readonly device: string;

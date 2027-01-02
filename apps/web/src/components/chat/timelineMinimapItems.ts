@@ -1,3 +1,4 @@
+import type { conversationTimeline } from "@t3tools/client-runtime/thread-message-jump";
 import {
   assistantCitationsToPlainText,
   collectAssistantCitations,
@@ -35,29 +36,63 @@ const CHIP_PARENTS = new Set(["p", "li", "th", "td"]);
 
 export interface TimelineMinimapItem {
   readonly id: string;
-  readonly rowIndex: number;
+  readonly rowIndex: number | null;
+  readonly month?: string;
+  readonly intensity?: number;
   readonly userText: string | null;
   readonly assistantText: string | null;
 }
 
 export function deriveTimelineMinimapItems(
   rows: ReadonlyArray<MessagesTimelineRow>,
-): TimelineMinimapItem[] {
+  months?: ReturnType<typeof conversationTimeline>,
+) {
   const items: TimelineMinimapItem[] = [];
+  // Only loaded messages have list geometry. The rail can also have anchors
+  // before the oldest row and inside gaps left by a jump.
+  const rowIndices: number[] = [];
+  const railIndices = months ? ([] as number[]) : undefined;
+  const loaded = months
+    ? new Set(rows.flatMap((row) => (row.kind === "message" ? [row.message.id] : [])))
+    : undefined;
+  let next = 0;
+  const insertMonths = (through: number) => {
+    while (months && next < months.length && months[next]!.timestamp <= through) {
+      const month = months[next++]!;
+      if (!loaded?.has(month.id)) {
+        items.push({
+          id: month.id,
+          rowIndex: null,
+          month: month.title,
+          intensity: month.intensity,
+          userText: null,
+          assistantText: null,
+        });
+      }
+    }
+  };
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index];
-    if (row?.kind !== "message" || row.message.role !== "user") {
-      continue;
-    }
+    if (row?.kind !== "message" || row.message.role !== "user") continue;
+    if (months) insertMonths(Date.parse(row.message.createdAt));
+    const month = months?.[next - 1];
+    const anchor = month?.id === row.message.id;
+    const item = row.projectedItem?.item;
+    if (item?.type === "user_message" && item.participant?.event && !anchor) continue;
 
+    rowIndices.push(index);
+    railIndices?.push(items.length);
     items.push({
-      id: row.id,
+      id: months ? row.message.id : row.id,
       rowIndex: index,
+      ...(month ? { month: month.title } : {}),
+      ...(anchor ? { intensity: month.intensity } : {}),
       userText: isAttachmentOnlyBootstrapPrompt(row.message.text) ? "" : row.message.text,
       assistantText: resolveFinalAssistantTextForTurn(rows, index),
     });
   }
-  return items;
+  if (months) insertMonths(Infinity);
+  return { items, rowIndices, railIndices };
 }
 
 function resolveFinalAssistantTextForTurn(

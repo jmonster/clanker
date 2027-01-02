@@ -14,6 +14,7 @@ import {
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
+  conversationMonthMenu,
   finishThreadMessageJump,
   pendingThreadMessageJump,
   subscribeThreadMessageJump,
@@ -282,7 +283,12 @@ function entryCellType(entry: TimelineRow["entry"]): EntryCellType {
 }
 
 type Rows = { [Type in EntryCellType]: TimelineRow } & {
-  history: { readonly loading: boolean; readonly error: string | null; readonly hasMore: boolean };
+  history: {
+    readonly seam?: string;
+    readonly loading: boolean;
+    readonly error: string | null;
+    readonly hasMore: boolean;
+  };
   worktreeSetup: { readonly setup: WorktreeSetupCardProps | null; readonly chipCarried: boolean };
   pendingGuest: { readonly guestName: string; readonly message: ThreadGuestMessage };
   mergeBack: null;
@@ -311,6 +317,7 @@ const sameHistoryRow = (
   left: { readonly data: Rows["history"] },
   right: { readonly data: Rows["history"] },
 ) =>
+  left.data.seam === right.data.seam &&
   left.data.loading === right.data.loading &&
   left.data.error === right.data.error &&
   left.data.hasMore === right.data.hasMore;
@@ -599,6 +606,11 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   }, [environmentId, projectId]);
 
   const projection = thread?.projection ?? null;
+  const months = conversationMonthMenu(
+    scopedThreadKey(threadRef),
+    threadId,
+    projection?.thread.conversationMonths,
+  );
   const promptSuggestion = usePromptSuggestion(environmentId, shell, projection?.runs ?? []);
   const isProviderSubagent = shell !== null && isProviderNativeSubagentThread(shell.source);
   const handoffClosesComposer = shell !== null && threadHandoffClosesComposer(shell.handoff);
@@ -1380,6 +1392,16 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
             ? { menu: { title: m(msg("More actions")), items: activityMenuItems } }
             : {
                 menus: [
+                  ...(months.length
+                    ? [
+                        {
+                          id: "months",
+                          title: m(msg("Activity")),
+                          icon: "chart.bar.xaxis",
+                          items: months,
+                        },
+                      ]
+                    : []),
                   {
                     id: "git",
                     title: gitMenu.title,
@@ -1591,6 +1613,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
   );
   const {
     hasMoreHistory,
+    gaps,
     loading: historyLoading,
     error: historyError,
   } = useAtomValue(environmentThreadDetails.historyAtom(threadRef));
@@ -1851,6 +1874,20 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
 
     const listed: Array<ListItem<Rows>> = [];
     for (let index = 0; index < presented.length; index += 1) {
+      const entry = presented[index]!;
+      const seam = gaps?.[0]?.seamItemId;
+      if (seam && entry.type === "message" && entry.message.projectedItem?.sourceItemId === seam) {
+        listed.push({
+          type: "history",
+          key: "conversation-gap",
+          data: {
+            seam,
+            loading: historyLoading,
+            hasMore: true,
+            error: historyError === null ? null : threadErrorText(historyError, m),
+          },
+        });
+      }
       // The worktree setup card sits between two messages, so the second starts a group of its own.
       listed.push(
         toRow(presented[index]!, index - 1 === setupAnchorIndex ? undefined : presented[index - 1]),
@@ -1968,7 +2005,9 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
       } else if (
         step._tag === "load" &&
         historyError === null &&
-        (hasMoreHistory || items.some((row) => row.item.deferredWork?.deferredTurn === true))
+        (hasMoreHistory ||
+          gaps?.length ||
+          items.some((row) => row.item.deferredWork?.deferredTurn === true))
       ) {
         void runAtomCommand(appAtomRegistry, threadEnvironment.loadEarlierHistory, {
           environmentId,
@@ -2109,6 +2148,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     foldExpansion,
     guestShare?.guestName,
     hasMoreHistory,
+    gaps,
     childThreadInputs,
     hasSubagents,
     activeAgentCount,
@@ -2211,10 +2251,10 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
       toggleGroup: (groupId) => setExpandedGroups((current) => toggled(current, groupId)),
       openAgents,
       toggleFold: (runId, deferredWorkItemIds) => foldExpansion.toggle(runId, deferredWorkItemIds),
-      loadEarlier: () =>
+      loadEarlier: (seam) =>
         void runAtomCommand(appAtomRegistry, threadEnvironment.loadEarlierHistory, {
           environmentId,
-          input: { threadId },
+          input: { threadId, ...(seam ? { gapSeamItemId: seam } : {}) },
         }),
     }),
     [

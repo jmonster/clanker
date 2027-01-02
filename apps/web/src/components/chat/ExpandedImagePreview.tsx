@@ -2,6 +2,7 @@ import type { AssetCreateUrlResult, AssetResource } from "@t3tools/contracts/ass
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { SnapShotSource } from "@t3tools/contracts/chatAttachment";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { conversationPhotoUrl } from "@t3tools/contracts/assets";
 
 import type { ComposerFileAttachment } from "../../composerDraftStore";
 import { type ChatFileAttachment, type ChatImageAttachment, isVideoAttachment } from "../../types";
@@ -23,6 +24,7 @@ import type { EditedImage, ImageAnnotationTarget } from "./ImageAnnotationOverla
 
 export interface ExpandedImageItem {
   src: string | null;
+  thumbnailSrc?: string;
   name: string;
   mimeType?: string;
   type?: "video";
@@ -167,6 +169,24 @@ export function attachVideoThumbnail(video: HTMLVideoElement, file: File): () =>
   return () => URL.revokeObjectURL(url);
 }
 
+function attachmentPreviewSources(image: {
+  id: string;
+  src: string;
+  name: string;
+  mimeType: string;
+}) {
+  const thumbnailSrc = conversationPhotoUrl(image.id, image.src, "thumbnail");
+  if (thumbnailSrc === image.src) return { src: image.src };
+  const convert =
+    /\.(?:hei[cf]|tiff?)$/i.test(image.name) || /^image\/(?:hei[cf]|tiff)$/i.test(image.mimeType);
+  const src = convert ? conversationPhotoUrl(image.id, image.src, "preview") : image.src;
+  return {
+    src,
+    thumbnailSrc,
+    actionsSource: { kind: "image" as const, name: image.name, src: image.src, copyImageSrc: src },
+  };
+}
+
 export function buildExpandedImagePreview(
   images: ReadonlyArray<ChatImageAttachment | ComposerFileAttachment>,
   selectedImageId: string,
@@ -217,7 +237,7 @@ export function buildExpandedImagePreview(
   }
   return {
     images: previewableImages.map((image) => ({
-      src: image.src,
+      ...attachmentPreviewSources(image),
       name: image.name,
       mimeType: image.mimeType,
       ...(onSaveImageEdit && image.file

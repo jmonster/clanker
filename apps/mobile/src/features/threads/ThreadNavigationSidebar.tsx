@@ -722,6 +722,9 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       case "list-group":
         return (
           <ThreadListGroupHeader
+            projectByKey={projectByKey}
+            environmentLabelsById={environmentLabelsById}
+            onNewThreadInProject={onNewThreadInProject}
             heading={item.heading}
             sharedWakeLabelText={item.sharedWakeLabelText}
             {...threadGroupHeadingPermissions({

@@ -14,6 +14,7 @@ import {
   RuntimeRequestId,
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
+import { ComposerContextId } from "@t3tools/contracts/composerContext";
 import { ChatAttachmentId } from "@t3tools/contracts/chatAttachment";
 import type {
   OrchestrationV2Command,
@@ -21,6 +22,7 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
+import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "@t3tools/shared/composerContextReferences";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -30,10 +32,12 @@ import {
   createPendingAttachmentId,
   resolveAttachmentPath,
 } from "../attachmentStore.ts";
+import { ClankerHelperError } from "../clanker/ClankerHelper.ts";
 import * as ServerConfig from "../config.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as EventSink from "./EventSink.ts";
 import { OrchestratorDispatchError } from "./Orchestrator.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
@@ -667,4 +671,218 @@ it.effect("replays an accepted queued-run.edit receipt even after its pending up
     ]);
     expect(missing._tag).toBe("AttachmentClaimError");
   }).pipe(Effect.provide(layerIntakeTest)),
+);
+
+it.effect("a conversation uses ordinary pins and a retried reply sends its image only once", () =>
+  Effect.gen(function* () {
+    const threadId = ThreadId.make("conversation:apple:12:48aab9b7-f946-4350-bc0d-09d455189d47");
+    const receipts = yield* CommandReceiptStore.CommandReceiptStoreV2;
+    const sent: string[] = [];
+    const sender = {
+      managesProviders: true,
+      conversations: {
+        receipts,
+        send: ({ text, files }: { text: string; files: readonly string[] }) =>
+          Effect.sync(() => {
+            sent.push(text);
+            for (const file of files) sent.push(NodeFS.readFileSync(file, "hex"));
+            return undefined;
+          }),
+      },
+    };
+    const threads = yield* ThreadManagementService.ThreadManagementService;
+    yield* ThreadMessageIntake.dispatchCommand(
+      { type: "thread.pin", threadId, commandId: CommandId.make("pin") },
+      sender,
+    );
+    expect((yield* threads.getThreadShell(threadId))?.pinnedAt).toBeTruthy();
+    const config = yield* ServerConfig.ServerConfig;
+    const id = ChatAttachmentId.make(createPendingAttachmentId()!);
+    NodeFS.writeFileSync(
+      NodePath.join(config.attachmentsDir, `${id}.png`),
+      new Uint8Array([1, 2, 3]),
+    );
+    const reply = {
+      type: "message.dispatch",
+      createdBy: "user",
+      creationSource: "mobile",
+      threadId,
+      commandId: CommandId.make("send"),
+      messageId: MessageId.make("outgoing"),
+      text: "Caption",
+      attachments: [{ id, type: "image", name: "photo.png", mimeType: "image/png", sizeBytes: 3 }],
+      dispatchMode: { type: "start_immediately" },
+    } as const;
+    const photo = {
+      ...reply,
+      text: "![photo.png](t3-context://v1/image/photo) Caption",
+      context: {
+        version: 1,
+        records: [
+          {
+            ...reply.attachments[0],
+            kind: "image",
+            version: 1,
+            contextId: ComposerContextId.make("photo"),
+            attachmentId: id,
+            label: "photo.png",
+          },
+        ],
+      },
+    } as const;
+    yield* ThreadMessageIntake.dispatchCommand(photo, sender);
+    yield* ThreadMessageIntake.dispatchCommand(photo, sender);
+    expect(NodeFS.existsSync(NodePath.join(config.attachmentsDir, `${id}.png`))).toBe(false);
+    const second = ChatAttachmentId.make(createPendingAttachmentId()!);
+    NodeFS.writeFileSync(
+      NodePath.join(config.attachmentsDir, `${second}.png`),
+      new Uint8Array([1, 2, 3]),
+    );
+    yield* ThreadMessageIntake.dispatchCommand(
+      {
+        ...photo,
+        attachments: [{ ...photo.attachments[0], id: second }],
+        context: { version: 1, records: [{ ...photo.context.records[0], attachmentId: second }] },
+        commandId: CommandId.make("only"),
+        text: ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+      },
+      sender,
+    );
+    const fileId = ChatAttachmentId.make(createPendingAttachmentId("pdf")!);
+    NodeFS.writeFileSync(NodePath.join(config.attachmentsDir, `${fileId}.pdf`), "PDF");
+    const file = {
+      id: fileId,
+      type: "file",
+      name: "notes.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: 3,
+    } as const;
+    yield* ThreadMessageIntake.dispatchCommand(
+      {
+        ...reply,
+        commandId: CommandId.make("document"),
+        text: "[notes.pdf](t3-context://v1/file/doc)",
+        attachments: [file],
+        context: {
+          version: 1,
+          records: [
+            {
+              ...file,
+              kind: "file",
+              version: 1,
+              contextId: ComposerContextId.make("doc"),
+              attachmentId: fileId,
+              label: file.name,
+            },
+          ],
+        },
+      },
+      sender,
+    );
+    expect(sent).toEqual(["Caption", "010203", "", "010203", "", "504446"]);
+    const upload = ChatAttachmentId.make(createPendingAttachmentId("pdf")!);
+    const pendingPath = NodePath.join(config.attachmentsDir, `${upload}.pdf`);
+    NodeFS.writeFileSync(pendingPath, "PDF");
+    const messenger = {
+      ...reply,
+      threadId: ThreadId.make("conversation:messenger:12345:98479812348729837"),
+      commandId: CommandId.make("messenger-document"),
+      attachments: [{ ...file, id: upload }],
+    };
+    const deliveries: string[] = [];
+    const deliver = (recipient = "98479812348729837") =>
+      ThreadMessageIntake.dispatchCommand(
+        { ...messenger, recipient },
+        {
+          ...sender,
+          conversations: {
+            ...sender.conversations,
+            messenger: (destination, text, paths, names, recipient) =>
+              Effect.sync(() => {
+                deliveries.push(
+                  destination,
+                  recipient!,
+                  text,
+                  names[0]!,
+                  NodeFS.readFileSync(paths[0]!, "utf8"),
+                );
+                return undefined;
+              }),
+          },
+        },
+      );
+    yield* deliver("12345").pipe(Effect.flip);
+    yield* deliver();
+    yield* deliver();
+    expect(deliveries).toEqual([
+      messenger.threadId,
+      "98479812348729837",
+      "Caption",
+      "notes.pdf",
+      "PDF",
+    ]);
+    expect(NodeFS.existsSync(pendingPath)).toBe(false);
+    const first = {
+      ...reply,
+      commandId: CommandId.make("first"),
+      threadId: ThreadId.make("conversation:apple:new:2a83d7e1-132f-40d3-b136-2a469bf541a6"),
+      recipient: "person@example.org",
+      attachments: [],
+    };
+    const destinations: string[] = [];
+    const direct = {
+      ...sender,
+      conversations: {
+        receipts,
+        send: ({ recipient }: { recipient?: string }) =>
+          Effect.sync(() => {
+            if (recipient) destinations.push(recipient);
+            return threadId;
+          }),
+      },
+    };
+    const result = yield* ThreadMessageIntake.dispatchCommand(first, direct);
+    expect(result).toMatchObject({ conversationThreadId: threadId });
+    yield* ThreadMessageIntake.dispatchCommand(first, direct);
+    yield* ThreadMessageIntake.dispatchCommand({ ...first, threadId }, direct).pipe(Effect.flip);
+    expect(destinations).toEqual([first.recipient]);
+    const blocked = { ...reply, attachments: [], commandId: CommandId.make("permission") };
+    const refuse = (exitCode: number) =>
+      ThreadMessageIntake.dispatchCommand(
+        { ...blocked, commandId: CommandId.make(`exit-${exitCode}`) },
+        {
+          ...sender,
+          conversations: {
+            receipts,
+            send: () => Effect.fail(new ClankerHelperError({ command: "reply", exitCode })),
+          },
+        },
+      ).pipe(
+        Effect.flip,
+        Effect.map((error) => error.message),
+      );
+    expect(yield* refuse(8)).toMatch(/^Message not sent\..*Automation/);
+    expect(yield* refuse(9)).toMatch(/^Message not sent\..*Text Message Forwarding/);
+    expect(yield* refuse(1)).toMatch(/^Send unconfirmed\./);
+    yield* ThreadMessageIntake.dispatchCommand(
+      { ...blocked, commandId: CommandId.make("exit-9") },
+      direct,
+    ).pipe(Effect.flip);
+    yield* ThreadMessageIntake.dispatchCommand(
+      { type: "thread.unpin", threadId, commandId: CommandId.make("unpin") },
+      sender,
+    );
+    expect((yield* threads.getThreadShell(threadId))?.pinnedAt).toBeNull();
+  }).pipe(
+    Effect.provide(
+      Layer.merge(
+        ProviderReplayHarness.layerWithRegistry(
+          { name: "conversation" },
+          ProviderAdapterRegistry.layerFromAdapters([]),
+          { databaseLayer: SqlitePersistence.layerMemory, runEffectWorker: false },
+        ),
+        CommandReceiptStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
+      ).pipe(Layer.provideMerge(layerIntakeTest)),
+    ),
+  ),
 );

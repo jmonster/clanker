@@ -86,13 +86,12 @@ final class Push: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     if !alert.threadId.isEmpty {
       body = ["environmentId": environmentId, "threadId": alert.threadId]
     }
-    return try JSONSerialization.data(withJSONObject: [
-      "aps": [
-        "alert": ["title": "Clanker", "body": alert.headline],
-        "sound": AlertSound.selected.apnsName,
-      ],
-      "body": body,
-    ])
+    var aps: [String: Any] = [
+      "alert": ["title": "Clanker", "body": alert.headline],
+      "sound": AlertSound.selected.apnsName,
+    ]
+    if alert.phase == .messenger { aps["thread-id"] = alert.threadId }
+    return try JSONSerialization.data(withJSONObject: ["aps": aps, "body": body])
   }
 
   static func cardPayload(_ summary: ActivitySummary?, from environmentId: String, now: Int) throws
@@ -150,7 +149,7 @@ final class Push: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     do {
       try await post(
         token: device.token, body: Self.payload(alert, from: environmentId), live: false,
-        urgent: true)
+        urgent: true, collapse: alert.phase == .messenger ? alert.threadId : "clanker-alert")
     } catch HelperError.rejected(410) {
       // Clanker is no longer on that phone.
       try Keychain.forgetPhone(id)
@@ -176,7 +175,9 @@ final class Push: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     try Keychain.remember(sent)
   }
 
-  private func post(token: String, body: Data, live: Bool, urgent: Bool) async throws {
+  private func post(
+    token: String, body: Data, live: Bool, urgent: Bool, collapse: String? = nil
+  ) async throws {
     let endpoint = URL(string: "https://api.sandbox.push.apple.com/3/device/")!
     var request = URLRequest(url: endpoint.appendingPathComponent(token))
     request.httpMethod = "POST"
@@ -185,7 +186,7 @@ final class Push: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     let topic = String(Signer.id.dropLast(".bell".count)) + (live ? ".push-type.liveactivity" : "")
     request.setValue(topic, forHTTPHeaderField: "apns-topic")
     request.setValue(live ? "liveactivity" : "alert", forHTTPHeaderField: "apns-push-type")
-    request.setValue(live ? nil : "clanker-alert", forHTTPHeaderField: "apns-collapse-id")
+    request.setValue(collapse, forHTTPHeaderField: "apns-collapse-id")
     request.setValue(urgent ? "10" : "5", forHTTPHeaderField: "apns-priority")
     request.setValue(
       String(Int(Date().timeIntervalSince1970) + 300), forHTTPHeaderField: "apns-expiration")

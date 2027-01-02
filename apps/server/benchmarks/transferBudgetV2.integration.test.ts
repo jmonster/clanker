@@ -163,6 +163,8 @@ type ShellResumeField =
   | "httpSnapshotFallback"
   | "knownProjectIdentities";
 const CLIENT_SHELL_SUBSCRIPTION = {
+  includeConversations: true,
+  conversationChanges: true,
   requestCompletionMarker: true,
   omitIdleSubagents: true,
   omitOlderSettled: true,

@@ -59,7 +59,7 @@ import { projectFaviconCache } from "../assets/projectFaviconCache";
 import { browserThreadTriageOutboxStore } from "./threadTriageOutboxStore";
 
 const DATABASE_NAME = "t3code:connection-runtime";
-const DATABASE_VERSION = 5;
+const DATABASE_VERSION = 6;
 const CATALOG_STORE_NAME = "catalog";
 const SHELL_STORE_NAME = "shell";
 const THREAD_STORE_NAME = "thread";
@@ -204,6 +204,24 @@ const openDatabase = Effect.fn("web.connectionStorage.openDatabase")(function* (
         }
         if (!request.result.objectStoreNames.contains(THREAD_STORE_NAME)) {
           request.result.createObjectStore(THREAD_STORE_NAME);
+        }
+        for (const name of [THREAD_STORE_NAME, SHELL_STORE_NAME]) {
+          const store = request.transaction!.objectStore(name);
+          const old = name === THREAD_STORE_NAME ? store.openKeyCursor() : store.openCursor();
+          old.onsuccess = () => {
+            const cursor = old.result;
+            if (!cursor) return;
+            if (
+              name === THREAD_STORE_NAME
+                ? String(cursor.key).includes(":conversation:apple:")
+                : "value" in cursor &&
+                  typeof cursor.value === "string" &&
+                  cursor.value.includes("conversation:apple")
+            ) {
+              store.delete(cursor.primaryKey);
+            }
+            cursor.continue();
+          };
         }
         if (!request.result.objectStoreNames.contains(SERVER_CONFIG_STORE_NAME)) {
           request.result.createObjectStore(SERVER_CONFIG_STORE_NAME);

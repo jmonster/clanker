@@ -35,6 +35,7 @@ export type ThreadActionMenuId =
   | "copy-path"
   | "copy-branch"
   | "copy-thread"
+  | `copy-address:${number}`
   | "copy-thread-id"
   | "archive"
   | "delete";
@@ -104,6 +105,8 @@ export function buildDraftActionMenuItems(
 }
 
 export interface ThreadActionMenuState {
+  readonly conversation?: boolean;
+  readonly conversationAddresses?: readonly string[] | undefined;
   readonly canOperate: boolean;
   /** Settle, snooze and their undo stay available until the host denies the operate scope. */
   readonly canTriage?: boolean;
@@ -541,7 +544,7 @@ export function buildSidebarThreadMenuItems(
     ],
   ]);
   const items = withShortcutDetails(
-    groupedItems,
+    state.conversation ? status : groupedItems,
     state.shortcutLabel,
     state.canToggleUnread !== false,
   );
@@ -552,6 +555,22 @@ export function buildThreadActionMenuItems(
   state: ThreadActionMenuState,
   resolve: MessageResolver = mSource,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  if (state.conversation) {
+    const items: ContextMenuItem<ThreadActionMenuId>[] = (state.conversationAddresses ?? []).map(
+      (address, index) => ({
+        id: `copy-address:${index}` as const,
+        label: address,
+        detail: resolve(msg("Copy")),
+        icon: "copy",
+      }),
+    );
+    if (state.canFind)
+      items.push({ id: "find", label: resolve(msg("Find in thread")), icon: "text-search" });
+    return joinMenuGroups([
+      items,
+      buildSidebarThreadMenuItems({ ...state, confirmsDelete: false }, resolve),
+    ]);
+  }
   const menuItems: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     // The way back leads a popped-out thread's menu.
     ...(state.canPopout && state.isPoppedOut

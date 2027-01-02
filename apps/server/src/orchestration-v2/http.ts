@@ -1,8 +1,17 @@
-import { AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
+import {
+  AuthOrchestrationReadScope,
+  AuthFilesystemReadScope,
+  AuthAccessWriteScope,
+} from "@t3tools/contracts/auth";
+import {
+  isProviderConversation,
+  OrchestrationV2ThreadBoundedSnapshot,
+} from "@t3tools/contracts/orchestrationV2";
 import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
-import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
-import { OrchestrationV2ThreadBoundedSnapshot } from "@t3tools/contracts/orchestrationV2";
+import { type OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
 import { dedupeHistoryPageBodies } from "@t3tools/shared/orchestrationV2DedupedBodies";
+import * as ClankerHelper from "../clanker/ClankerHelper.ts";
+import * as Option from "effect/Option";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
@@ -74,6 +83,7 @@ export const layer = HttpApiBuilder.group(
     const projectStore = yield* ProjectStore.ProjectStoreV2;
     const projectEnrichment = yield* ProjectEnrichmentService.ProjectEnrichmentService;
     const digest = yield* Digest.Digest;
+    const helper = Option.getOrUndefined(yield* Effect.serviceOption(ClankerHelper.ClankerHelper));
 
     const enrichProjectShells = Effect.fn("http.orchestration.enrichProjectShells")(
       (projects: ReadonlyArray<OrchestrationProjectShell>) =>
@@ -344,6 +354,18 @@ export const layer = HttpApiBuilder.group(
         Effect.fn("environment.orchestration.threadHistoryPage")(function* (args) {
           yield* annotateEnvironmentRequest(args.endpoint.identifier);
           yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          if (helper?.conversations && isProviderConversation(args.params.threadId)) {
+            yield* requireEnvironmentScope(AuthAccessWriteScope);
+            yield* requireEnvironmentScope(AuthFilesystemReadScope);
+            return yield* helper.conversations
+              .page(
+                args.params.threadId,
+                args.query.cursor,
+                args.query.throughEntryId,
+                args.query.throughStart === "1",
+              )
+              .pipe(Effect.catch(() => failEnvironmentInvalidRequest("invalid_history_cursor")));
+          }
           const decoded = Result.try(() => decodeThreadHistoryCursor(args.query.cursor));
           if (Result.isFailure(decoded)) {
             const cause = decoded.failure;

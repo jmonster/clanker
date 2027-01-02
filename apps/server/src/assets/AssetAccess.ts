@@ -1,6 +1,10 @@
+import { ClankerHelper } from "../clanker/ClankerHelper.ts";
+import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
+import * as Base64 from "effect/encoding/Base64";
 import {
   type AssetResource,
   AssetAttachmentNotFoundError,
+  conversationPhotoPaths,
   AssetSourceControlMediaUrlValidationError,
   AssetPreviewTypeValidationError,
   AssetProjectFaviconInspectionError,
@@ -128,6 +132,7 @@ const isPreviewDependencyPath = (filePath: string, path: Path.Path) =>
   !filePath.split(/[\\/]/).some((segment) => segment.startsWith(".")) &&
   PREVIEW_ASSET_EXTENSIONS.has(path.extname(filePath).toLowerCase());
 
+const decodeMediaPath = Schema.decodeOption(Schema.fromJsonString(Schema.String));
 const AssetClaimsSchema = Schema.Union([
   Schema.Struct({
     version: Schema.Literal(1),
@@ -626,6 +631,7 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
   readonly resource: AssetResource;
   readonly workspaceRoot?: string;
   readonly projectFaviconPath?: string;
+  readonly allowConversationMedia?: boolean;
   /** Where a cloned project's checkout stands, while the clone tracker still knows it. */
   readonly projectCheckout?: "pending" | "cloned";
 }) {
@@ -739,6 +745,15 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
       break;
     }
     case "attachment": {
+      const id = input.resource.attachmentId;
+      if (
+        input.allowConversationMedia &&
+        (/^imsg-(?:avatar-\d+|file-\d+-\d+)$/.test(id) || /^fb-file-\d+-\d+-\d+-\d+-\d+$/.test(id))
+      ) {
+        claims = { version: 1, kind: "attachment", attachmentId: id, expiresAt };
+        fileName = input.resource.fileName ?? "photo.jpg";
+        break;
+      }
       const config = yield* ServerConfig.ServerConfig;
       const attachmentPath = resolveAttachmentPathById({
         attachmentsDir: config.attachmentsDir,
@@ -1026,6 +1041,51 @@ export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
   if (!claims || claims.expiresAt <= (yield* Clock.currentTimeMillis)) return null;
 
   if (claims.kind === "attachment") {
+    const messenger = claims.attachmentId.startsWith("fb-file-");
+    if (messenger || claims.attachmentId.startsWith("imsg-")) {
+      const helper = Option.getOrUndefined(yield* Effect.serviceOption(ClankerHelper));
+      if (!helper?.messageAsset) return null;
+      const variant = relativePath.endsWith(conversationPhotoPaths.thumbnail)
+        ? "thumbnail"
+        : relativePath.endsWith(conversationPhotoPaths.preview)
+          ? "preview"
+          : "file";
+      const result = yield* helper
+        .messageAsset(claims.attachmentId.replace(/^(imsg|fb)-file-/, `$1-${variant}-`))
+        .pipe(Effect.orElseSucceed(() => null));
+      if (!result) return null;
+      if (claims.attachmentId.startsWith("imsg-avatar-")) {
+        const photo = Base64.decode(result);
+        return photo._tag === "Success"
+          ? {
+              kind: "bytes" as const,
+              bytes: photo.success,
+              mimeType: imageMimeTypeFromBytes(photo.success) ?? "image/jpeg",
+            }
+          : null;
+      }
+      const file = decodeMediaPath(result);
+      if (Option.isNone(file)) return null;
+      const ext = (yield* Path.Path).extname(file.value).toLowerCase();
+      if (ext === ".pluginpayloadattachment") {
+        const fs = yield* FileSystem.FileSystem;
+        const mimeType = yield* fs.open(file.value).pipe(
+          Effect.flatMap((handle) => handle.readAlloc(12)),
+          Effect.map(Option.match({ onNone: () => null, onSome: imageMimeTypeFromBytes })),
+          Effect.scoped,
+          Effect.orElseSucceed(() => null),
+        );
+        return mimeType ? { kind: "file" as const, path: file.value, mimeType } : null;
+      }
+      const type = hostPreviewMimeTypeFromExtension(ext);
+      const media =
+        type !== null && /^(image|audio|video)\//.test(type) && type !== "image/svg+xml";
+      return {
+        kind: "file" as const,
+        path: file.value,
+        ...(media ? { mimeType: type } : { download: true }),
+      };
+    }
     const config = yield* ServerConfig.ServerConfig;
     const attachmentPath = resolveAttachmentPathById({
       attachmentsDir: config.attachmentsDir,

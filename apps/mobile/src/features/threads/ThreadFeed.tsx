@@ -1,4 +1,5 @@
 import type { AppLinkContext } from "@t3tools/client-runtime/app-links";
+import { messengerRoute } from "@t3tools/contracts/orchestrationV2";
 import { htmlRenderCitation } from "@t3tools/client-runtime/html-render-citation";
 import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import { useAtomValue } from "@effect/atom-react";
@@ -7,6 +8,7 @@ import {
   secretRequestPrivacyNote,
 } from "@t3tools/client-runtime/secret-request";
 import * as Atom from "effect/reactivity/Atom";
+import { messageLinks } from "./MessageLink";
 import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
 import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -107,6 +109,8 @@ import {
   fileQuotePreview,
   resolveUserMessageDelivery,
   resolveUserMessageFileCards,
+  conversationEvent,
+  conversationNote,
   resolveUserMessagePresentation,
   splitUserMessageFileQuotes,
   withLiteralBareMarkers,
@@ -114,6 +118,8 @@ import {
 } from "@t3tools/client-runtime/user-message";
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
 import type { WorkflowOpening } from "@t3tools/client-runtime/state/subagentRuntime";
+import { conversationPhotoUrl } from "@t3tools/contracts/assets";
+import { type ConversationLinkPreview } from "@t3tools/contracts/orchestrationV2";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import { hasThreadLinks, hostedThreadLink, parseThreadLinkHref } from "@t3tools/shared/threadLinks";
@@ -748,6 +754,68 @@ function MessageImage(props: {
   );
 }
 
+function ConversationLinkCard(props: {
+  readonly environmentId: EnvironmentId;
+  readonly preview: ConversationLinkPreview | undefined;
+  readonly bubbleColor: string | import("react-native").ColorValue;
+  readonly host: string;
+  readonly href: string;
+  readonly onOpen: (href: string) => void;
+}) {
+  const local = useAtomValue(
+    messageLinks.cached(props.environmentId, props.preview ? null : props.href),
+  );
+  const imageId = props.preview?.imageId;
+  const title = props.preview?.title ?? local?.title;
+  const resource = imageId ? { _tag: "attachment" as const, attachmentId: imageId } : null;
+  const uri = useAssetUrl(props.environmentId, resource);
+  const [failed, setFailed] = useState(false);
+  if (!props.preview && !local) {
+    return (
+      <View
+        className="self-end rounded-[20px] px-3.5 py-2.5"
+        style={{ backgroundColor: props.bubbleColor }}
+      >
+        <Text
+          selectable
+          accessibilityRole="link"
+          onPress={() => props.onOpen(props.href)}
+          className="text-base text-user-bubble-foreground underline"
+        >
+          {props.href}
+        </Text>
+      </View>
+    );
+  }
+  const source =
+    resource && uri ? assetImageSource(props.environmentId, resource, uri) : local?.image;
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={title ? `${title}, ${props.host}` : props.href}
+      onPress={() => props.onOpen(props.href)}
+      className="w-full max-w-[380px] overflow-hidden rounded-[20px] bg-subtle-strong active:opacity-70"
+    >
+      {source && !failed ? (
+        <ExpoImage
+          source={source}
+          style={{ width: "100%", aspectRatio: 2 }}
+          contentFit="cover"
+          onError={() => setFailed(true)}
+        />
+      ) : null}
+      <View className="px-3 py-1.5">
+        <Text numberOfLines={2} className="font-t3-medium text-sm text-foreground">
+          {title || props.href}
+        </Text>
+        <Text numberOfLines={1} className="text-[11px] text-foreground-muted">
+          {props.host}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
 function MessageAttachmentImage(props: {
   readonly environmentId: EnvironmentId;
   readonly attachmentId: string;
@@ -769,9 +837,17 @@ function MessageAttachmentImage(props: {
   const refreshAssetUrl = useRefreshAssetUrl(props.environmentId, resource);
   const retriedImage = useRef(false);
   const { handoff } = props;
+  const thumbnail =
+    uri === null ? null : conversationPhotoUrl(props.attachmentId, uri, "thumbnail");
   const source =
-    uri !== null
-      ? assetImageSource(props.environmentId, resource, uri)
+    thumbnail !== null
+      ? assetImageSource(
+          props.environmentId,
+          thumbnail === uri
+            ? resource
+            : { ...resource, attachmentId: `${props.attachmentId}/thumbnail` },
+          thumbnail,
+        )
       : handoff !== undefined
         ? { uri: handoff.uri }
         : null;
@@ -860,7 +936,9 @@ function MessageAttachmentFile(props: {
     ? "PDF"
     : (attachment.name.match(/\.([a-z0-9]{1,8})$/i)?.[1]?.toUpperCase() ??
       gt({ context: "generic file type label" })`File`);
-  const sizeLabel = formatAttachmentSize(attachment.sizeBytes, messages, locale);
+  const sizeLabel = attachment.sizeBytes
+    ? formatAttachmentSize(attachment.sizeBytes, messages, locale)
+    : null;
   const httpBaseUrl = Option.isSome(preparedConnection)
     ? preparedConnection.value.httpBaseUrl
     : null;
@@ -1000,7 +1078,9 @@ function MessageAttachmentFile(props: {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={gt`Open ${{ name: attachment.name }}`}
-          accessibilityValue={{ text: `${fileTypeLabel}, ${sizeLabel}` }}
+          accessibilityValue={{
+            text: sizeLabel ? `${fileTypeLabel}, ${sizeLabel}` : fileTypeLabel,
+          }}
           accessibilityState={{ disabled, busy: opening }}
           disabled={disabled}
           className="min-w-0 flex-1 flex-row items-center gap-3 p-3 active:bg-subtle"
@@ -1019,7 +1099,7 @@ function MessageAttachmentFile(props: {
               {attachment.name}
             </Text>
             <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-              {fileTypeLabel} · {sizeLabel}
+              {sizeLabel ? `${fileTypeLabel} · ${sizeLabel}` : fileTypeLabel}
             </Text>
           </View>
           <SymbolView
@@ -2703,18 +2783,29 @@ function renderFeedEntry(
 
   if (entry.type === "message") {
     const { message } = entry;
+    const row = message.projectedItem?.item;
+    const participant = row?.type === "user_message" ? row.participant : undefined;
+    const preview = row?.type === "user_message" ? row.linkPreview : undefined;
+    const link =
+      participant && /^https?:\/\/\S+$/i.test(message.text.trim())
+        ? resolveMarkdownLinkPresentation(message.text.trim())
+        : null;
+    const incoming = participant && !participant.outgoing;
+    const detail = participant && conversationNote(participant, m);
     const isUser = message.role === "user";
     const presentation = resolveUserMessagePresentation(message);
     const styles = isUser ? markdownStyles.user : markdownStyles.assistant;
     const attachments = message.attachments ?? [];
     const pendingAttachments = entry.pendingMessage?.attachments ?? [];
-    const renderedText = isUser
-      ? withoutVoiceReferences(
-          presentation.text,
-          message.context,
-          attachments.length > 0 ? attachments : pendingAttachments,
-        )
-      : presentation.text;
+    const renderedText = participant
+      ? message.text
+      : isUser
+        ? withoutVoiceReferences(
+            presentation.text,
+            message.context,
+            attachments.length > 0 ? attachments : pendingAttachments,
+          )
+        : presentation.text;
     const hasReviewCommentContext = presentation.text.includes("<review_comment");
     // Android does not reposition children after maxWidth clamps bubbles; definite width prevents wide-block overlap.
     const hasWideBlock = hasWideMarkdownBlock(
@@ -2735,6 +2826,12 @@ function renderFeedEntry(
       <ThreadModelSwitchNote environmentId={props.environmentId} modelSwitch={modelSwitch} />
     ) : null;
 
+    if (participant?.event) {
+      const label = conversationEvent(participant, m);
+      return label ? (
+        <Text className="mb-3 px-8 text-center text-xs text-foreground-muted">{label}</Text>
+      ) : null;
+    }
     if (isUser && props.workflowOpening?.messageId === message.id) {
       return (
         <>
@@ -2747,7 +2844,7 @@ function renderFeedEntry(
         </>
       );
     }
-    if (isUser && isThreadMoveMessage(message)) {
+    if (!participant && isUser && isThreadMoveMessage(message)) {
       return (
         <>
           <ThreadMovedDivider
@@ -2812,7 +2909,7 @@ function renderFeedEntry(
     const collapsedProblem = intentBadge?.problemLabel ? (
       <View className="mt-1 flex-row justify-end pr-0.5">{deliveryBadge}</View>
     ) : null;
-    if (isUser && presentation.attribution === "automation") {
+    if (!participant && isUser && presentation.attribution === "automation") {
       const rowId = `automation:${message.id}`;
       return (
         <ThreadAutomationMessageRow
@@ -2898,10 +2995,26 @@ function renderFeedEntry(
       return (
         <Animated.View
           // A prompt sits close to its own response; the answer's margin separates turns.
-          className={cn("items-end", entry.userMessageGrouping.groupedWithNext ? "mb-1" : "mb-2")}
+          className={cn(
+            incoming ? "items-start" : "items-end",
+            entry.userMessageGrouping.groupedWithNext ? "mb-1" : "mb-2",
+          )}
           {...(enterAnimated ? { entering: FadeInDown.duration(220) } : {})}
         >
-          {presentation.attribution === "t3code" ? (
+          {incoming && participant.sender ? (
+            <Text className="mb-1 pl-1 font-t3-medium text-xs text-foreground-secondary">
+              {participant.sender}
+            </Text>
+          ) : null}
+          {participant?.quote ? (
+            <Text
+              numberOfLines={2}
+              className="mb-1 max-w-[75%] border-l-2 border-border pl-2 text-sm text-foreground-secondary"
+            >
+              {participant.quote}
+            </Text>
+          ) : null}
+          {!participant && presentation.attribution === "t3code" ? (
             <Text className="mb-1 pr-1 font-t3-medium text-2xs text-foreground-muted opacity-60">
               {m(msg("Sent by T3 Code"))}
             </Text>
@@ -2954,11 +3067,30 @@ function renderFeedEntry(
               })}
             </View>
           ) : null}
-          {hasBubble ? (
+          {link?.kind === "external" &&
+          (preview ||
+            (participant?.outgoing && !attachments.length && !pendingAttachments.length)) ? (
             <View
-              className="min-w-0 rounded-[20px]"
               style={{
-                backgroundColor: voiceOnly ? undefined : userBubbleColor,
+                width: props.duoColumns ? "85%" : props.userBubbleMaxWidth,
+                alignItems: incoming ? "flex-start" : "flex-end",
+              }}
+            >
+              <ConversationLinkCard
+                key={message.id}
+                environmentId={props.environmentId}
+                preview={preview}
+                bubbleColor={userBubbleColor}
+                host={link.host}
+                href={message.text.trim()}
+                onOpen={props.markdownLinkHandlers.onLinkPress}
+              />
+            </View>
+          ) : hasBubble ? (
+            <View
+              className={cn("min-w-0 rounded-[20px]", incoming && "bg-subtle-strong")}
+              style={{
+                ...(incoming ? {} : { backgroundColor: voiceOnly ? undefined : userBubbleColor }),
                 maxWidth: props.duoColumns ? "85%" : props.userBubbleMaxWidth,
                 ...(!bubbleBodyVisible
                   ? null
@@ -3070,7 +3202,24 @@ function renderFeedEntry(
                       })}
                     </View>
                   ) : null}
-                  {renderedText.trim().length > 0 ? (
+                  {participant ? (
+                    <Text
+                      selectable
+                      {...(link?.kind === "external"
+                        ? {
+                            accessibilityRole: "link" as const,
+                            onPress: () => props.markdownLinkHandlers.onLinkPress(link.href),
+                          }
+                        : {})}
+                      className={cn(
+                        "text-base",
+                        link?.kind === "external" && "underline",
+                        incoming ? "text-foreground" : "text-user-bubble-foreground",
+                      )}
+                    >
+                      {message.text}
+                    </Text>
+                  ) : renderedText.trim().length > 0 ? (
                     <MarkdownImageAvailableWidthContext value={bubbleContentMaxWidth}>
                       <CollapsibleUserMessageBody
                         foldKey={
@@ -3127,6 +3276,19 @@ function renderFeedEntry(
                   className="font-t3-medium text-xs text-foreground-secondary"
                 >
                   ·
+                </Text>
+              ) : null}
+              {detail ? (
+                <Text
+                  numberOfLines={1}
+                  className={cn(
+                    "shrink text-xs",
+                    participant?.delivery === "failed"
+                      ? "text-destructive"
+                      : "text-foreground-secondary",
+                  )}
+                >
+                  {detail}
                 </Text>
               ) : null}
               <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
@@ -4852,6 +5014,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   );
   const contentTopInsetOffset = usesNativeAutomaticInsets ? anchorTopInset : 0;
   const historyAutoLoadSuppressed =
+    Boolean(messengerRoute(props.threadId)) ||
     settling ||
     loadedListKey !== feedThreadKey ||
     jumpToMessageId !== null ||

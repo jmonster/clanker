@@ -752,6 +752,9 @@ export function HomeScreen(props: HomeScreenProps) {
     if (item.type === "list-group") {
       return (
         <ThreadListGroupHeader
+          projectByKey={projectByKey}
+          environmentLabelsById={environmentLabelsById}
+          onNewThreadInProject={onNewThreadInProject}
           heading={item.heading}
           sharedWakeLabelText={item.sharedWakeLabelText}
           {...threadGroupHeadingPermissions({

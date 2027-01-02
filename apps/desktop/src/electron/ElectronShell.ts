@@ -57,6 +57,8 @@ export function parseSafeExternalUrl(rawUrl: unknown): Option.Option<string> {
   try {
     const url = new URL(rawUrl);
     return SAFE_WEB_PROTOCOLS.has(url.protocol) ||
+      rawUrl === "sms:" ||
+      /^sms:\/\/open\?groupid=[a-zA-Z0-9_.!~*%()-]+$/.test(rawUrl) ||
       isAppLaunchUrl(url) ||
       isRemoteEditorUrl(url) ||
       isLocalEditorFileUrl(url)

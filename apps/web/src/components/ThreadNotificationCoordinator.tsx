@@ -1,3 +1,4 @@
+import { messengerGroup } from "@t3tools/client-runtime/state/thread-groups";
 import { getMessages, msg, mSource } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
 import {
@@ -410,8 +411,25 @@ export function startThreadNotifications(
       !resolveThreadAlertKinds(notificationsOnlyWhenNeeded).notifyOnCompletion
         ? "off"
         : notificationMode;
-    const title =
-      kind === "completion"
+    const message = kind === "message";
+    const threadRef = { environmentId, threadId: thread.id };
+    if (
+      message &&
+      (isThreadPopoutFocused(threadRef) ||
+        (document.visibilityState === "visible" &&
+          document.hasFocus() &&
+          isOnScreen(environmentId, thread) &&
+          !isThreadPoppedOut(threadRef)))
+    )
+      return;
+    const description = message
+      ? state.raw.latestVisibleMessage
+        ? thread.title + " · " + state.raw.latestVisibleMessage.text
+        : undefined
+      : thread.title;
+    const title = message
+      ? messengerGroup.name
+      : kind === "completion"
         ? m(msg("Thread completed"))
         : status === "approval"
           ? m(msg("Approval needed"))
@@ -423,11 +441,10 @@ export function startThreadNotifications(
                 ? m(msg("Guest request"))
                 : m(msg("Input needed"));
     if (hasNotificationSound(mode)) {
-      void playNotificationSound(kind, () =>
+      void playNotificationSound(kind === "message" ? "input" : kind, () =>
         hasNotificationSound(getClientSettings().notificationMode),
       );
     }
-    const threadRef = { environmentId, threadId: thread.id };
     // A thread watched in its own focused window needs no toast or OS notification.
     if (isThreadPopoutFocused(threadRef)) return;
     const openThread = () =>
@@ -445,9 +462,15 @@ export function startThreadNotifications(
       const toastKey = threadKey({ environmentId, threadId: thread.id });
       const toastId: ToastId = toastManager.add({
         onRemove: (): void => forgetToast(toastKey, toastId),
-        type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
+        type: message
+          ? "info"
+          : kind === "completion"
+            ? "success"
+            : status === "failed"
+              ? "error"
+              : "warning",
         title,
-        description: thread.title,
+        description,
         data: {
           hideCopyButton: true,
           leadingIcon:
@@ -486,7 +509,7 @@ export function startThreadNotifications(
       threadId: thread.id,
       sideChatParentId: thread.lineage.sideChat ? thread.lineage.parentThreadId : null,
       title,
-      body: thread.title,
+      body: description ?? thread.title,
       visitedAtMs: thread.lastVisitedAt ? visitedAtMs(thread) : null,
       completion: kind === "completion",
     };
@@ -595,6 +618,7 @@ export function startThreadNotifications(
       const completedAt = Number.isFinite(parsedCompletedAt) ? parsedCompletedAt : null;
       const state = {
         raw: rawThread,
+        messageAt: rawThread.conversationAlertAt?.epochMilliseconds,
         subagentRequest,
         thread,
         status,
@@ -623,10 +647,11 @@ export function startThreadNotifications(
       entry.gate.observe(state.thread.id, prior, state, {
         archived: state.thread.archivedAt !== null,
         quiet:
+          (state.messageAt !== undefined && visitedAtMs(state.thread) >= state.messageAt) ||
           state.raw.latestRunStopRequested === true ||
           state.raw.latestRunQuiet === true ||
           !inSidebarScope(environmentId, state.thread),
-        snoozed: isSnoozedForNotification(state.thread, state.completedAt, now),
+        snoozed: isSnoozedForNotification(state.thread, state.messageAt ?? state.completedAt, now),
       });
     }
   };

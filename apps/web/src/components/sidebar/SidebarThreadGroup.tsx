@@ -2,6 +2,8 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   threadGroupPinnable,
+  isConversationGroup,
+  visibleInCollapsedGroup,
   threadGroupPullRequestCount,
   threadGroups,
   type ThreadGroupDestination,
@@ -79,6 +81,7 @@ interface Outline {
   readonly id: string;
   readonly group: ThreadGroup;
   readonly members: readonly Thread[];
+  readonly lastVisibleKey: string | undefined;
   /** The Settled page lists only some of the group's loaded settled threads. */
   readonly partial: boolean;
   readonly section: SidebarSection;
@@ -150,6 +153,7 @@ function sidebarOutlines(
   loadedThreads: readonly Thread[],
 ) {
   const result = new Map<string, Outline>();
+  const hiddenThreadKeys = new Set<string>();
   const settledGroups = threadGroups(settledThreads);
   // A group's icon lives on its members; the first that has one shows in every section.
   const groupIcons = new Map<string, NonNullable<ThreadGroup["icon"]>>();
@@ -163,6 +167,13 @@ function sidebarOutlines(
       const id = `group:${section}:${groupId}`;
       const group = members[0]!.group!;
       const icon = groupIcons.get(groupId);
+      const collapsed = toggled.has(collapseKey(section, groupId)) !== startsCollapsed(section);
+      if (collapsed) {
+        for (const [index, key] of keys.entries()) {
+          if (!visibleInCollapsedGroup(members[index]!, section, key === activeKey))
+            hiddenThreadKeys.add(key);
+        }
+      }
       const outline = {
         id,
         group: icon ? { ...group, icon } : group,
@@ -171,7 +182,8 @@ function sidebarOutlines(
         partial:
           section === "settled" && (settledGroups.get(groupId)?.length ?? 0) > members.length,
         active: activeKey !== null && keys.includes(activeKey),
-        collapsed: toggled.has(collapseKey(section, groupId)) !== startsCollapsed(section),
+        collapsed,
+        lastVisibleKey: keys.findLast((key) => !hiddenThreadKeys.has(key)),
         sharedWakeAt:
           section === "snoozed" && members.every((t) => t.snoozedUntil === members[0]!.snoozedUntil)
             ? (members[0]!.snoozedUntil ?? null)
@@ -180,7 +192,7 @@ function sidebarOutlines(
       for (const key of keys) result.set(key, outline);
     }
   }
-  return result;
+  return { outlines: result, hiddenThreadKeys };
 }
 
 const COLLAPSED_GROUPS_KEY = "t3code:sidebar:collapsed-groups";
@@ -218,7 +230,7 @@ export function useSidebarOutlines(input: {
         : [...ids, key].slice(-MAX_COLLAPSED_GROUPS),
     );
   };
-  const outlines = sidebarOutlines(
+  const { outlines, hiddenThreadKeys } = sidebarOutlines(
     input.sections,
     new Set(stored),
     routeKey,
@@ -235,10 +247,8 @@ export function useSidebarOutlines(input: {
       [...outlines.values()].map((outline) => [outline.group.id, outline]),
     ),
     toggleGroup,
-    // A collapsed group still shows the open thread's row, so settling it finds the thread after it.
-    orderedThreadKeys: threadKeys.filter(
-      (key) => key === routeKey || !outlines.get(key)?.collapsed,
-    ),
+    hiddenThreadKeys,
+    orderedThreadKeys: threadKeys.filter((key) => !hiddenThreadKeys.has(key)),
   };
 }
 
@@ -265,6 +275,7 @@ export function SidebarThreadGroup(props: {
 }) {
   const gt = useGT();
   const { group, active, collapsed, members, id, section } = props.outline;
+  const compose = isConversationGroup(group.id) && props.canEdit;
   const settled = section === "settled";
   const snoozed = section === "snoozed";
   const m = useMessages();
@@ -448,6 +459,26 @@ export function SidebarThreadGroup(props: {
           )}
         </span>
       </button>
+      {compose && (
+        <span className="me-1 flex">
+          <Button
+            size="icon-xs"
+            variant="ghost-muted"
+            aria-label={gt`New message`}
+            onClick={() => {
+              const choices = props.newThreadDestinations();
+              if (choices.length === 1) props.onNewThread(choices[0]!.projectRef);
+              else {
+                prepareMenu();
+                setMenuPoint(null);
+                setMenuOpen(true);
+              }
+            }}
+          >
+            <SquarePenIcon />
+          </Button>
+        </span>
+      )}
       <Menu
         open={menuOpen}
         onOpenChange={(open) => {
@@ -462,6 +493,7 @@ export function SidebarThreadGroup(props: {
         <span
           className={cn(
             "absolute top-1 right-0.5 bottom-0 flex items-center opacity-0 group-any-hover/thread-group:opacity-100 has-[:focus-visible]:opacity-100 any-pointer-coarse:opacity-100 sm:right-1",
+            compose && "right-8 sm:right-8",
             menuOpen && "opacity-100",
           )}
         >
@@ -577,15 +609,19 @@ export function SidebarThreadGroup(props: {
               </MenuSubPopup>
             </MenuSub>
           )}
-          <MenuSeparator />
-          <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit("rename")}>
-            <PencilIcon />
-            <T>Edit group</T>
-          </MenuItem>
-          <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit("dissolve")}>
-            <UngroupIcon />
-            <T>Ungroup threads</T>
-          </MenuItem>
+          {!isConversationGroup(group.id) ? (
+            <>
+              <MenuSeparator />
+              <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit("rename")}>
+                <PencilIcon />
+                <T>Edit group</T>
+              </MenuItem>
+              <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit("dissolve")}>
+                <UngroupIcon />
+                <T>Ungroup threads</T>
+              </MenuItem>
+            </>
+          ) : null}
         </MenuPopup>
       </Menu>
     </li>

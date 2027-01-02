@@ -55,10 +55,34 @@ mkdir -p "$cache" "$TMPDIR"
 helper="Contents/Resources/ClankerHelper.app/Contents/MacOS/ClankerHelper"
 helper_app="$cache/ClankerHelper/export/ClankerHelper.app"
 link="$(dirname "$CLANKER_CACHE")/pixelbrite-link"
+build_messenger() {
+  local core="$cache/messenger-core" revision=28e3c484ef4357f311734d73f979d019abd60b9c
+  if [[ ! -d "$core/.git" ]]; then
+    git init -q "$core"
+    git -C "$core" remote add origin https://github.com/gklka/Hermes.git
+  fi
+  if [[ "$(git -C "$core" rev-parse --verify HEAD 2>/dev/null || true)" != "$revision" ]]; then
+    git -C "$core" fetch --quiet --depth 1 origin "$revision"
+    git -C "$core" checkout --quiet --detach "$revision"
+  fi
+  export GOCACHE="$cache/go-build" GOMODCACHE="$cache/go-mod"
+  # Keep the pinned checkout pristine. The stock client walks both inboxes on login.
+  local source="$cache/messenger-build/$revision" library
+  library=$(git -C "$core" ls-files '*/core.go' | head -1)
+  library=${library%/*}
+  mkdir -p "$source"
+  git -C "$core" archive "$revision" Core "$library" | tar -xf - -C "$source"
+  (cd "$source/$library" && patch -s -F0 -p0 < "$root/apps/desktop/native/Messenger/LocalInbox.patch")
+  PROJECT_DIR="$source" ARCHS=arm64 sh "$core/Support/build-core.sh"
+  xcrun swiftc -O -parse-as-library -import-objc-header "$source/Core/build/libmmcore.h" \
+    "$root/apps/desktop/native/Messenger/Messenger.swift" "$source/Core/build/libmmcore.a" \
+    -framework Security -framework CoreFoundation -o "$cache/clanker-messenger"
+}
 build_helper() {
   local target="$cache/ClankerHelper"
   mkdir -p "$target"
   rsync -a --delete "$root/apps/desktop/native/ClankerHelper/" "$target/src/"
+  cp "$root/apps/mobile/modules/t3-native-controls/ios/"Message{Location,Link}.swift "$target/src/"
   (cd "$target/src" && xcodegen generate --quiet)
   xcodebuild -project "$target/src/ClankerHelper.xcodeproj" -scheme ClankerHelper -configuration Release \
     -destination 'generic/platform=macOS' -derivedDataPath "$target/DerivedData" ARCHS=arm64 \
@@ -103,6 +127,35 @@ install_cli() {
   env -u T3CODE_HOME -u T3CODE_CLI_PATH "$bin/clanker" --version
 }
 case "${1:-}" in
+  --messenger-build|--messenger-setup)
+    build_messenger
+    setup="$cache/Messenger.app"
+    mkdir -p "$setup/Contents/MacOS"
+    cp "$cache/clanker-messenger" "$setup/Contents/MacOS/Messenger"
+    cat > "$setup/Contents/Info.plist" <<PLIST
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>$CLANKER_ID.messenger-setup</string>
+<key>CFBundleExecutable</key><string>Messenger</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>LSUIElement</key><true/>
+</dict></plist>
+PLIST
+    codesign -f -s - "$setup"
+    if [[ "$1" == --messenger-build ]]; then exit; fi
+    caffeinate -u -t 1
+    exec open "$setup" ;;
+  --messages-test)
+    swiftc -parse-as-library -o "$cache/apple-messages-tests" \
+      apps/desktop/native/AppleMessagesTests.swift \
+      apps/desktop/native/ClankerHelper/{AppleMessages,AppleMessagesMonitor,MessageAddress,MessageBody,MessageSender}.swift
+    exec "$cache/apple-messages-tests" ;;
+  --messages-check|--messages-setup)
+    report="$HOME/Library/Logs/Clanker Messages.log"
+    : > "$report"
+    env -u ELECTRON_RUN_AS_NODE open -n -g -W --stdout "$report" "$cache/output/mac-arm64/Clanker.app" --args "$1"
+    tail -1 "$report"
+    grep -q '^Apple Messages ·.*Automation 0 ·' "$report"
+    exit ;;
   --install-cli) install_cli; exit ;;
   --push-key) exec "$app/$helper" import "${2:?APNs key ID required}" ;;
   --push-sound) shift; exec "$app/$helper" sound "$@" ;;
@@ -110,11 +163,12 @@ case "${1:-}" in
   --push-status) exec "$app/$helper" status ;;
   --install-built|--restart|"") ;;
   --to) host=${2:?which Mac, by its ssh name?} ;;
-  *) echo "Usage: scripts/mac [--restart|--to MAC|--install-built|--install-cli|--push-key KEY_ID|--push-sound [NAME]|--push-test|--push-status]" >&2; exit 64 ;;
+  *) echo "Usage: scripts/mac [--messenger-build|--messenger-setup|--messages-test|--messages-check|--messages-setup|--restart|--to MAC|--install-built|--install-cli|--push-key KEY_ID|--push-sound [NAME]|--push-test|--push-status]" >&2; exit 64 ;;
 esac
 
 stage="$cache/source"
 build_desktop() {
+  build_messenger
   build_helper
   build_neural_speech
   swift build -c release --package-path "$root/native/kokoro-reader" --product kokoro-reader \
@@ -145,6 +199,7 @@ built="$cache/output/mac-arm64/Clanker.app"
 # A restart installs the signed build that just finished. Timestamping it again takes minutes.
 if [[ "${1:-}" != --restart ]]; then
 ditto "$helper_app" "$built/Contents/Resources/ClankerHelper.app"
+cp "$cache/clanker-messenger" "$built/Contents/Resources/clanker-messenger"
 cp "$link/release/pixelbrite-link" "$built/Contents/Resources/pixelbrite-link"
 cp "$neural/neural-speech" "$built/Contents/Resources/neural-speech"
 if [[ -x "$reader/release/kokoro-reader" ]]; then
@@ -153,7 +208,15 @@ if [[ -x "$reader/release/kokoro-reader" ]]; then
 fi
 cd "$stage/scripts"
 identity=$(security find-identity -v -p codesigning | grep -o "Developer ID Application: .*($CLANKER_TEAM)" | head -1)
-node --input-type=module - "$built" "$identity" <<'JS'
+# macOS attributes the helper's Contacts and Messages requests to the enclosing app.
+main_entitlements="$cache/main.entitlements"
+cp node_modules/@electron/osx-sign/entitlements/default.darwin.plist "$main_entitlements"
+/usr/libexec/PlistBuddy -c 'Add :com.apple.security.personal-information.addressbook bool true' \
+  -c 'Add :com.apple.security.automation.apple-events bool true' "$main_entitlements"
+plutil -replace NSLocationUsageDescription -string "Add your current location to a message you choose to send." "$built/Contents/Info.plist"
+plutil -replace NSContactsUsageDescription -string "Show contact names and photos and find recipients for Messages on your paired devices." "$built/Contents/Info.plist"
+plutil -replace NSAppleEventsUsageDescription -string "Send messages and files you choose through Messages and let your commands control other apps." "$built/Contents/Info.plist"
+node --input-type=module - "$built" "$identity" "$main_entitlements" <<'JS'
 import { sign } from "@electron/osx-sign";
 await sign({
   app: process.argv[2],
@@ -165,6 +228,7 @@ await sign({
   ignore: file => file.includes("/ClankerHelper.app"),
   optionsForFile: file => ({
     hardenedRuntime: true,
+    ...(file === process.argv[2] && { entitlements: process.argv[4] }),
     // Core AI prepares no model for a program with the entitlements an Electron app gets.
     ...(file.endsWith("/neural-speech") && { entitlements: [] }),
   }),

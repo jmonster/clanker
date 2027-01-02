@@ -1,5 +1,9 @@
 import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import { messageLinkUrl } from "@t3tools/client-runtime/user-message";
+import { MessageLinkDraft, messageLinks } from "./MessageLink";
+import { isProviderConversation } from "@t3tools/contracts/orchestrationV2";
 import { Button } from "../../components/ui/Button";
+import { requireOptionalNativeModule } from "expo";
 import * as Dialog from "../../components/ui/Dialog";
 import type { ComposerTextPaste } from "../../native/T3ComposerEditor.types";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
@@ -302,6 +306,9 @@ function SendActionButton(props: {
   );
 }
 
+const locations = requireOptionalNativeModule<{ messageLocation?: () => Promise<string | null> }>(
+  "T3NativeControls",
+);
 export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps) {
   const gt = useGT();
   const messages = useMessages();
@@ -387,6 +394,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       serverConfig: props.serverConfig,
       states: uploadStates,
     });
+  const conversation = isProviderConversation(props.selectedThread.id);
+  const linkDraft = conversation && !draftAttachments.length ? messageLinkUrl(draftMessage) : null;
   const currentModelSelection = props.selectedThread.modelSelection;
   const workspaceConfig = serverConfigForCwd(props.serverConfig, props.projectCwd);
   const modelUnavailable =
@@ -507,10 +516,11 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   };
   const composerMenu = useComposerCommandMenu({
     projects,
-    draftMessage: draftMessage,
+    draftMessage,
+    enabled: !conversation,
     ownerKey: composerDraftKey,
     environmentId: props.environmentId,
-    threadShells: useVisibleThreadShells(draftMessage.includes("@")),
+    threadShells: useVisibleThreadShells(!conversation && draftMessage.includes("@")),
     environments: offersLinkedEnvironments(props.serverConfig)
       ? mentionableEnvironments
       : NO_MACHINES,
@@ -820,7 +830,12 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       return;
     }
     const draftAtSend = getComposerDraftSnapshot(composerDraftKey);
+    const rememberLinkPreview =
+      conversation && !draftAtSend.attachments.length
+        ? messageLinks.prepareSend(props.environmentId, draftAtSend.text)
+        : undefined;
     if (
+      !conversation &&
       handlesFork &&
       draftAtSend.attachments.length === 0 &&
       draftAtSend.context === undefined &&
@@ -866,6 +881,10 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       return;
     }
     if (sent.value === null) return;
+    if (conversation) {
+      void rememberLinkPreview?.();
+      return;
+    }
     const skillRefresh = skillReloadRefresh({
       prompt: draftAtSend.text,
       environmentId: props.environmentId,
@@ -1123,6 +1142,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         >
           {showsCommandMenu ? dictationError : null}
           {showAttachmentStrip ? editingAttachments : null}
+          {linkDraft ? (
+            <MessageLinkDraft environmentId={props.environmentId} href={linkDraft} />
+          ) : null}
           {attachmentBlockReason !== null ? (
             <View className="flex-row items-center gap-1.5 px-4 py-1.5">
               <SymbolView
@@ -1151,6 +1173,27 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                 disabled={isEditorLocked}
                 supportsFiles={
                   props.serverConfig?.environment.capabilities.fileAttachments !== undefined
+                }
+                onPickLocation={
+                  conversation && locations?.messageLocation
+                    ? () => {
+                        const draft = getComposerDraftSnapshot(composerDraftKey);
+                        void locations
+                          .messageLocation?.()
+                          .catch(() => null)
+                          .then((link) => {
+                            if (!link) {
+                              Dialog.alert(gt`Location unavailable`);
+                              return;
+                            }
+                            if (getComposerDraftSnapshot(composerDraftKey).text === draft.text)
+                              setComposerDraftText(
+                                composerDraftKey,
+                                [draft.text, link].filter(Boolean).join("\n"),
+                              );
+                          });
+                      }
+                    : undefined
                 }
                 onPickMedia={props.onPickDraftMedia}
                 onPickFiles={props.onPickDraftFiles}
@@ -1404,7 +1447,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                 >
                   {props.usage}
                   {compactControl}
-                  {modelControl}
+                  {conversation ? null : modelControl}
                 </Animated.View>
                 <ComposerDictationButton
                   size={usesLargeControls ? "large" : "regular"}

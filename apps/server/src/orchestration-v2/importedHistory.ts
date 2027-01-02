@@ -1,9 +1,11 @@
 import { EventId, MessageId, TurnItemId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
-import type {
-  OrchestrationV2ConversationMessage,
-  OrchestrationV2DomainEvent,
-  OrchestrationV2TurnItem,
+import {
+  type ConversationLinkPreview,
+  type ConversationParticipant,
+  type OrchestrationV2ConversationMessage,
+  type OrchestrationV2DomainEvent,
+  type OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
 import type { OrchestratorMcpImportedSender } from "@t3tools/contracts/orchestratorMcp";
 import * as DateTime from "effect/DateTime";
@@ -49,10 +51,14 @@ export function importedMessageEvents(input: {
   readonly prefix: string;
   readonly threadId: ThreadId;
   readonly index: number;
+  readonly nativeId?: string;
+  readonly attachments?: OrchestrationV2ConversationMessage["attachments"];
+  readonly participant?: ConversationParticipant;
+  readonly linkPreview?: ConversationLinkPreview;
   readonly message: ImportedHistoryMessage;
 }): ReadonlyArray<OrchestrationV2DomainEvent> {
   const ordinal = input.index + 1;
-  const suffix = String(input.index).padStart(6, "0");
+  const suffix = input.nativeId ?? String(input.index).padStart(6, "0");
   const messageId = MessageId.make(`${input.threadId}:${suffix}`);
   const turnItemId = TurnItemId.make(`${input.prefix}:turn-item:${input.threadId}:${suffix}`);
   const at = DateTime.makeUnsafe(input.message.createdAt);
@@ -98,7 +104,7 @@ export function importedMessageEvents(input: {
     nodeId: null,
     role: input.message.role,
     text: input.message.text,
-    attachments: [],
+    attachments: input.attachments ?? [],
     ...(context ? { context } : {}),
     streaming: false,
     createdAt: at,
@@ -110,10 +116,12 @@ export function importedMessageEvents(input: {
           ...common,
           ...sender,
           type: "user_message",
+          ...(input.participant ? { participant: input.participant } : {}),
+          ...(input.linkPreview ? { linkPreview: input.linkPreview } : {}),
           messageId,
           inputIntent: "turn_start",
           text: input.message.text,
-          attachments: [],
+          attachments: input.attachments ?? [],
           ...(context ? { context } : {}),
         }
       : {

@@ -1,4 +1,10 @@
+import {
+  type ConversationLinkPreview,
+  type ConversationParticipant,
+} from "@t3tools/contracts/orchestrationV2";
+import { conversationPhotoUrl } from "@t3tools/contracts/assets";
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
+import { MessageLinkCard } from "./MessageLink";
 import { copySnapshot as copySnapshotToClipboard } from "./copySnapshot";
 import { InlineAudioPreview } from "../files/InlineAudioPreview";
 import { filePreviewKind } from "@t3tools/shared/filePreview";
@@ -18,6 +24,8 @@ import { isThreadMoveMessage } from "@t3tools/contracts/orchestratorMcp";
 import { messageSenderReference, threadReferenceRef } from "@t3tools/client-runtime/thread-origin";
 import {
   resolveUserMessageDelivery,
+  conversationEvent,
+  conversationNote,
   resolveUserMessagePresentation,
   splitUserMessageFileQuotes,
   withLiteralBareMarkers,
@@ -208,6 +216,8 @@ function UserFileCard({
         <span className="block text-xs text-muted-foreground tabular-nums">
           {file.downloadable === false ? (
             <T>Sending…</T>
+          ) : file.sizeBytes === 0 ? (
+            extension
           ) : (
             <>
               {!pastedText && `${extension} · `}
@@ -449,6 +459,8 @@ export function UserMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mes
         toEnvironmentId={ctx.activeThreadEnvironmentId}
         onOpenThread={ctx.onOpenThread}
       />
+    ) : item?.type === "user_message" && item.participant?.event ? (
+      <ConversationEventRow participant={item.participant} />
     ) : null;
   return (
     <>
@@ -465,6 +477,13 @@ export function UserMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mes
       )}
     </>
   );
+}
+
+function ConversationEventRow({ participant }: { participant: ConversationParticipant }) {
+  const label = conversationEvent(participant, useMessages());
+  return label ? (
+    <p className="px-8 pb-3 text-center text-xs text-balance text-muted-foreground">{label}</p>
+  ) : null;
 }
 
 /**
@@ -705,6 +724,35 @@ export function FoldedMessageHeader(props: {
   );
 }
 
+function ConversationMessageBody({
+  text,
+  preview,
+  outgoing,
+}: {
+  text: string;
+  preview: ConversationLinkPreview | undefined;
+  outgoing: boolean;
+}) {
+  const ctx = use(TimelineRowCtx);
+  const asset = useAssetUrlState(
+    ctx.activeThreadEnvironmentId,
+    preview?.imageId ? { _tag: "attachment", attachmentId: preview.imageId } : null,
+  );
+  const href = text.trim();
+  if (!/^https?:\/\/\S+$/i.test(href) || !URL.canParse(href)) {
+    return <div className="whitespace-pre-wrap wrap-anywhere">{text}</div>;
+  }
+  return (
+    <MessageLinkCard
+      environmentId={ctx.activeThreadEnvironmentId}
+      href={href}
+      preview={preview}
+      outgoing={outgoing}
+      image={asset._tag === "Success" ? asset.url : undefined}
+    />
+  );
+}
+
 function UserTimelineRow({
   row,
   note,
@@ -716,6 +764,10 @@ function UserTimelineRow({
   const gt = useGT();
   const m = useMessages();
   const { onImageExpand, onFileOpen } = ctx;
+  const projected = row.projectedItem?.item;
+  const participant = projected?.type === "user_message" ? projected.participant : undefined;
+  const incoming = participant && !participant.outgoing;
+  const detail = participant && conversationNote(participant, m);
   const coarsePointer = useMediaQuery({ pointer: "coarse" });
   const sender = messageSenderReference(row.message);
   const senderRef =
@@ -749,7 +801,11 @@ function UserTimelineRow({
   const userMessage = resolveUserMessagePresentation(row.message);
   const ownerAuthor =
     use(OwnerMessageAuthorContext) ?? gt({ context: "author of the user's own message" })`You`;
-  const author = userMessage.attribution === "t3code" ? "T3 Code" : ownerAuthor;
+  const author = incoming
+    ? (participant.sender ?? "Apple Messages")
+    : userMessage.attribution === "t3code"
+      ? "T3 Code"
+      : ownerAuthor;
   // Messages from other agents fold to one line so the user's own messages stay easy to find.
   const folded = userMessage.attribution === "agent";
   const [expanded, setExpanded] = useState(false);
@@ -1075,13 +1131,13 @@ function UserTimelineRow({
                   <LoneMessageImage
                     name={image.name}
                     mimeType={image.mimeType}
-                    src={image.previewUrl}
+                    src={conversationPhotoUrl(image.id, image.previewUrl, "thumbnail")}
                   />
                 ) : (
                   <AttachmentImage
                     name={image.name}
                     mimeType={image.mimeType}
-                    src={image.previewUrl}
+                    src={conversationPhotoUrl(image.id, image.previewUrl, "thumbnail")}
                     alt={image.name}
                     decoding="async"
                     loading="lazy"
@@ -1191,10 +1247,18 @@ function UserTimelineRow({
     ) : null;
   return (
     <div
-      className="group @container flex flex-col items-end gap-1"
+      className={cn("group @container flex flex-col gap-1", incoming ? "items-start" : "items-end")}
       data-user-message-attribution={folded ? "agent" : undefined}
     >
-      {userMessage.attribution === "t3code" ? (
+      {incoming && participant.sender ? (
+        <span className="ms-1 text-xs text-muted-foreground">{participant.sender}</span>
+      ) : null}
+      {participant?.quote ? (
+        <blockquote className="line-clamp-2 max-w-[75%] border-s-2 border-muted-foreground/40 ps-2 text-sm text-muted-foreground">
+          {participant.quote}
+        </blockquote>
+      ) : null}
+      {!participant && userMessage.attribution === "t3code" ? (
         <p
           className="me-1 text-2xs text-muted-foreground/70"
           data-user-message-attribution="t3code"
@@ -1240,8 +1304,10 @@ function UserTimelineRow({
             : !mediaOnly &&
                 !fileCardsOnly &&
                 !audioOnly &&
-                "bg-message [--code-block-backdrop:var(--message-surface)]",
-          !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "p-3",
+                (incoming
+                  ? "bg-muted text-foreground"
+                  : "bg-message [--code-block-backdrop:var(--message-surface)]"),
+          !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "p-3 has-data-link-card:p-2",
           folded && expanded && "w-full",
         )}
         data-user-message-bubble=""
@@ -1404,7 +1470,14 @@ function UserTimelineRow({
                   ))}
                 </div>
               ) : null}
-              {fileCardsOnly || audioOnly ? null : (
+              {fileCardsOnly || audioOnly ? null : participant &&
+                projected?.type === "user_message" ? (
+                <ConversationMessageBody
+                  text={row.message.text}
+                  preview={projected.linkPreview}
+                  outgoing={participant.outgoing}
+                />
+              ) : (
                 <div onCopyCapture={onBodyCopyCapture}>
                   <CollapsibleUserMessageBody
                     text={body.text}
@@ -1430,6 +1503,16 @@ function UserTimelineRow({
           </div>
         ) : null}
       </div>
+      {detail ? (
+        <span
+          className={cn(
+            "px-1 text-xs",
+            participant?.delivery === "failed" ? "text-destructive" : "text-muted-foreground",
+          )}
+        >
+          {detail}
+        </span>
+      ) : null}
       {note ? (
         <div className="flex w-full max-w-[80%] min-w-0 flex-wrap-reverse items-center justify-end gap-x-2 pe-1">
           {footerActions}
