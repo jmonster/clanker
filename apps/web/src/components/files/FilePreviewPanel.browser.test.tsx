@@ -1,4 +1,3 @@
-import { DEFAULT_THEMES, preloadHighlighter } from "@pierre/diffs";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProjectReadFileError, type ProjectReadFileResult } from "@t3tools/contracts/project";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -9,6 +8,7 @@ import { cdp, userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../../test/render";
 import appCss from "~/index.css?inline";
 import { OwnerWindowContext } from "~/lib/ownerWindow";
+import { getSyntaxHighlighterPromise } from "~/lib/syntaxHighlighting";
 import { isMacPlatform } from "~/lib/utils";
 import { createWorkspaceFocusController, workspaceAreaProps } from "~/lib/workspaceFocus";
 
@@ -332,7 +332,7 @@ describe("source file focus", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await getSyntaxHighlighterPromise("typescript");
     const panel = () => (
       <div {...workspaceAreaProps("panel", 1, "Workspace panel")}>
         <div data-right-panel-surface-content>{filePreview("server.ts")}</div>
@@ -377,7 +377,7 @@ describe("source file focus", () => {
 
   it("types where the user clicked in a file shown in another window", async () => {
     using _settings = setup();
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await getSyntaxHighlighterPromise("typescript");
     const frame = document.createElement("iframe");
     frame.style.cssText = "width: 700px; height: 400px";
     document.body.append(frame);
@@ -436,7 +436,7 @@ describe("source file focus", () => {
 
   it("does not undo a reload from disk back over the reloaded file", async () => {
     using _settings = setup();
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await getSyntaxHighlighterPromise("typescript");
     const file = (contents: string) => {
       state.file = {
         relativePath: "server.ts",
@@ -466,7 +466,7 @@ describe("source file focus", () => {
 
   it("does not rewrite a file with mixed line endings reloaded from disk", async () => {
     using _settings = setup();
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await getSyntaxHighlighterPromise("typescript");
     const file = (contents: string) => {
       state.file = {
         relativePath: "server.ts",
@@ -507,7 +507,7 @@ describe("source file focus", () => {
 
   it("drops a comment draft whose line a reload from disk removed, so lines can be commented again", async () => {
     using _settings = setup();
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await getSyntaxHighlighterPromise("typescript");
     const file = (contents: string) => {
       state.file = {
         relativePath: "server.ts",
@@ -541,7 +541,7 @@ describe("source file focus", () => {
 describe("source file line selection", () => {
   it("selects the dragged line numbers in another window", async () => {
     using _settings = setup();
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await getSyntaxHighlighterPromise("typescript");
     const frame = document.createElement("iframe");
     frame.style.cssText = "width: 800px; height: 600px";
     document.body.append(frame);
@@ -602,7 +602,7 @@ describe("source file scroll", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await getSyntaxHighlighterPromise("typescript");
     const sourceFile = (relativePath: string, lines: number) => {
       const contents = Array.from({ length: lines }, (_, i) => `const line${i} = ${i};`).join("\n");
       state.file = { relativePath, contents, byteLength: contents.length, truncated: false };
@@ -635,7 +635,7 @@ describe("source file scroll", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await getSyntaxHighlighterPromise("typescript");
     const contents = Array.from({ length: 2000 }, (_, i) => `const line${i} = ${i};`).join("\n");
     const linkedFile = () => {
       state.file = {
@@ -673,7 +673,7 @@ describe("source file scroll", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["text"] });
+    await getSyntaxHighlighterPromise("text");
     // Wrapped lines of differing lengths, so the viewer estimates heights until it measures them.
     const contents = Array.from(
       { length: 140 },
@@ -759,7 +759,7 @@ describe("source file scroll", () => {
       style.textContent = appCss;
       document.head.append(style);
       using _style = { [Symbol.dispose]: () => style.remove() };
-      await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["markdown"] });
+      await getSyntaxHighlighterPromise("markdown");
 
       const lines = Array.from({ length: 400 }, (_, index) => `line ${index + 1} markdown content`);
       const contents = `${lines.join("\n")}\n`;
@@ -1371,7 +1371,7 @@ describe("source file highlight quoting", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await getSyntaxHighlighterPromise("typescript");
     const quoteThread = {
       environmentId,
       threadId: ThreadId.make("quote-highlight-thread"),
@@ -1466,7 +1466,7 @@ describe("source file highlight quoting", () => {
 
   it("shows a submitted comment inline again after the file view remounts", async () => {
     using _settings = setup();
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await getSyntaxHighlighterPromise("typescript");
     const commentThread = { environmentId, threadId: ThreadId.make("comment-remount-thread") };
     const contents = "const one = 1;\nconst two = 2;\nconst three = 3;\n";
     state.file = {
@@ -1509,7 +1509,7 @@ describe("source file highlight quoting", () => {
 
   it("keeps a file comment's full range through an edit inside it, undo and redo", async () => {
     using _settings = setup();
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await getSyntaxHighlighterPromise("typescript");
     const thread = { environmentId, threadId: ThreadId.make("range-comment-edit-thread") };
     const original = [
       "const one = 1;",
@@ -1607,7 +1607,7 @@ describe("source file highlight quoting", () => {
     "after the comment was submitted in this view",
   ])("keeps the code a comment quotes when the file changed %s", async (when) => {
     using _settings = setup();
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await getSyntaxHighlighterPromise("typescript");
     const thread = { environmentId, threadId: ThreadId.make(`stale-comment ${when}`) };
     const original = "const one = 1;\nconst two = 2;\nconst three = 3;\n";
     const show = (contents: string) => {
@@ -1701,7 +1701,7 @@ describe("source file highlight quoting", () => {
     style.textContent = appCss;
     document.head.append(style);
     using _style = { [Symbol.dispose]: () => style.remove() };
-    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    await getSyntaxHighlighterPromise("typescript");
     const dismissThread = {
       environmentId,
       threadId: ThreadId.make("quote-dismiss-thread"),

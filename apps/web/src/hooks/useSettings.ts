@@ -28,7 +28,6 @@ import {
 import { ensureLocalApi } from "~/localApi";
 import { subscribeBrowserClientSettingsWrites } from "~/clientPersistenceStorage";
 import {
-  getThemeDefinition,
   getThemePreviewSidebarArtwork,
   resolveThemeHalf,
   subscribeToThemePreview,
@@ -439,11 +438,10 @@ export function useEnvironmentIdentificationMode(): EnvironmentIdentificationMod
     () => null,
   );
   const activeTheme = resolveThemeHalf(theme, themeHalves, resolvedTheme);
-  const activeThemeDefinition = getThemeDefinition(activeTheme);
   return resolveEnvironmentIdentificationMode({
     mode,
     settingsHydrated,
-    paletteThemeActive: previewSidebarArtwork !== null || activeThemeDefinition !== null,
+    paletteThemeActive: true,
     paletteThemeAllowsArtwork: previewSidebarArtwork ?? themeAllowsSidebarArtwork(activeTheme),
   });
 }

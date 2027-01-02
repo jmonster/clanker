@@ -5,6 +5,7 @@ import { createNativeReviewDiffTheme, type NativeReviewDiffData } from "./native
 import { useDiffColorOverrides } from "../diffs/useDiffColorOverrides";
 import { useAppearanceCodeSurface } from "../settings/appearance/useAppearanceCodeSurface";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import { useHighlightScheme } from "../../lib/useHighlightScheme";
 import { useNativeReviewDiffHighlighting } from "./useNativeReviewDiffHighlighting";
 import { buildNativeReviewTokensResetKey } from "./reviewDiffBridgeKeys";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
@@ -30,7 +31,8 @@ export function useNativeReviewDiffBridge(input: {
     viewedFileIds,
   } = input;
   const { nativeReviewDiffStyle } = useAppearanceCodeSurface();
-  const { themeAppearance: scheme, themeId } = useAppearancePreferences();
+  const { themeAppearance, themeId } = useAppearancePreferences();
+  const scheme = useHighlightScheme();
   const appTheme = useUniwindTheme();
   const [surfaceGeneration, setSurfaceGeneration] = useState(0);
   const hasMountedContentRef = useRef(false);
@@ -40,8 +42,8 @@ export function useNativeReviewDiffBridge(input: {
 
   const diffColors = useDiffColorOverrides();
   const theme = useMemo(
-    () => ({ ...createNativeReviewDiffTheme(scheme, themeId, appTheme), ...diffColors }),
-    [appTheme, diffColors, scheme, themeId],
+    () => ({ ...createNativeReviewDiffTheme(themeAppearance, themeId, appTheme), ...diffColors }),
+    [appTheme, diffColors, themeAppearance, themeId],
   );
   const collapsedFileIdsSet = useMemo(() => new Set(collapsedFileIds), [collapsedFileIds]);
   const rowsJson = useMemo(() => JSON.stringify(data.rows), [data.rows]);

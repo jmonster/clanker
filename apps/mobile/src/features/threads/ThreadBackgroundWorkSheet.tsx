@@ -259,7 +259,6 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
                         {command ? (
                           <BackgroundCommand
                             command={command}
-                            theme={themeAppearance}
                             elapsed={showHeader ? null : elapsed}
                           />
                         ) : null}
@@ -320,15 +319,7 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
   );
 }
 
-function BackgroundCommand({
-  command,
-  theme,
-  elapsed,
-}: {
-  command: string;
-  theme: "light" | "dark";
-  elapsed: ReactNode;
-}) {
+function BackgroundCommand({ command, elapsed }: { command: string; elapsed: ReactNode }) {
   const gt = useGT();
   const [expanded, setExpanded] = useState(false);
   const [clipped, setClipped] = useState(false);
@@ -347,7 +338,6 @@ function BackgroundCommand({
         <View className="min-w-0 flex-1">
           <CommandCodeText
             command={command}
-            theme={theme}
             numberOfLines={clipped && !expanded ? 4 : undefined}
             onTextLayout={
               clipped && !expanded

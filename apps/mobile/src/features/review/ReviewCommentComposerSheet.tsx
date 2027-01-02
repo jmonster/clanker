@@ -35,7 +35,7 @@ import {
   useReviewCommentTarget,
 } from "./reviewCommentSelection";
 import { useAppearanceCodeSurface } from "../settings/appearance/useAppearanceCodeSurface";
-import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import { useHighlightScheme } from "../../lib/useHighlightScheme";
 import {
   changeBackground,
   changeTone,
@@ -61,7 +61,7 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
   const navigation = useNavigation();
   const gt = useGT();
   const { width } = useWindowDimensions();
-  const { themeAppearance: selectedTheme } = useAppearancePreferences();
+  const selectedTheme = useHighlightScheme();
   const target = useReviewCommentTarget();
   const { codeSurface } = useAppearanceCodeSurface();
   const { environmentId, threadId } = props.route.params;

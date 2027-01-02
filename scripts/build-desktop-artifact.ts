@@ -5,6 +5,7 @@ import type { Rolldown } from "vite-plus/pack";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeCrypto from "node:crypto";
 import * as NodeModule from "node:module";
+import { clankerNames } from "@t3tools/shared/clankerName";
 import { macOfficeUnpackPatterns } from "./lib/mac-update-assets.ts";
 // plist is CommonJS; Node cannot load its named exports from an ES module.
 import Plist from "plist";
@@ -42,6 +43,7 @@ import {
   findInlinedExternalPackages,
   selectCliRuntimeExternalDependencies,
 } from "./lib/cli-external-packages.ts";
+import { clankerAccount } from "./lib/clankerAccount.ts";
 import { loadRepoEnv } from "./lib/public-config.ts";
 import { selectDesktopRuntimeExternalDependencies } from "./lib/desktop-external-packages.ts";
 import { resolveCatalogDependencies } from "./lib/resolve-catalog.ts";
@@ -68,7 +70,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 const LINUX_ICON_SIZES = [16, 22, 24, 32, 48, 64, 128, 256, 512] as const;
-const DESKTOP_APP_ID = "com.t3tools.t3code";
+const DESKTOP_APP_ID = `${clankerAccount.CLANKER_ID}.mac`;
 const APPLE_TEAM_ID_PATTERN = /^[A-Z0-9]{10}$/u;
 
 const BuildPlatform = Schema.Literals(["mac", "linux", "win"]);
@@ -133,6 +135,8 @@ export const readWorkspaceConfig = Effect.fn("readWorkspaceConfig")(function* ()
 });
 
 interface DesktopBuildIconAssets {
+  /** macOS 26 takes the icon's dark and tinted looks from this. */
+  readonly macIconComposerProject: string;
   readonly macIconPng: string;
   readonly linuxIconPng: string;
   readonly windowsIconIco: string;
@@ -2749,16 +2753,14 @@ const generateMacIconSet = Effect.fn("build-desktop-artifact.generateMacIconSet"
 
 const stageMacIcons = Effect.fn("build-desktop-artifact.stageMacIcons")(function* (
   stageResourcesDir: string,
-  sourcePng: string,
+  { macIconComposerProject, macIconPng: sourcePng }: DesktopBuildIconAssets,
   verbose: boolean,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  if (!(yield* fs.exists(sourcePng))) {
-    return yield* new DesktopIconSourceMissingError({
-      platform: "mac",
-      sourcePath: sourcePng,
-    });
+  for (const sourcePath of [sourcePng, macIconComposerProject]) {
+    if (yield* fs.exists(sourcePath)) continue;
+    return yield* new DesktopIconSourceMissingError({ platform: "mac", sourcePath });
   }
 
   const tmpRoot = yield* fs.makeTempDirectoryScoped({
@@ -2774,6 +2776,7 @@ const stageMacIcons = Effect.fn("build-desktop-artifact.stageMacIcons")(function
   });
 
   yield* generateMacIconSet(sourcePng, iconIcnsPath, tmpRoot, path, verbose);
+  yield* fs.copy(macIconComposerProject, path.join(stageResourcesDir, "icon.icon"));
 });
 
 export const stageDesktopDmgBackground = Effect.fn("stageDesktopDmgBackground")(function* (
@@ -2981,6 +2984,7 @@ export function resolveDesktopWebAssetBrand(version: string): WebAssetBrand {
 export function resolveDesktopBuildIconAssets(version: string): DesktopBuildIconAssets {
   if (resolveDesktopUpdateChannel(version) === "nightly") {
     return {
+      macIconComposerProject: BRAND_ASSET_PATHS.nightlyIconComposerProject,
       macIconPng: BRAND_ASSET_PATHS.nightlyMacIconPng,
       linuxIconPng: BRAND_ASSET_PATHS.nightlyLinuxIconPng,
       windowsIconIco: BRAND_ASSET_PATHS.nightlyWindowsIconIco,
@@ -2988,6 +2992,7 @@ export function resolveDesktopBuildIconAssets(version: string): DesktopBuildIcon
   }
 
   return {
+    macIconComposerProject: BRAND_ASSET_PATHS.productionIconComposerProject,
     macIconPng: BRAND_ASSET_PATHS.productionMacIconPng,
     linuxIconPng: BRAND_ASSET_PATHS.productionLinuxIconPng,
     windowsIconIco: BRAND_ASSET_PATHS.productionWindowsIconIco,
@@ -3101,22 +3106,9 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     buildConfig.afterPack = path.join(repoRoot, "scripts/macos-after-pack.ts");
     buildConfig.mac = {
       target: target === "dmg" ? [target, "zip"] : [target],
-      icon: "icon.icns",
-      // Without an asset catalog, macOS 26 and newer draw some sizes of our .icns on a grey tile.
-      extraResources: [
-        {
-          from: path.join(
-            repoRoot,
-            "assets",
-            updateChannel === "nightly" ? "nightly" : "prod",
-            "Assets.car",
-          ),
-          to: "Assets.car",
-        },
-      ],
+      icon: "icon.icon",
       category: "public.app-category.developer-tools",
       extendInfo: {
-        CFBundleIconName: "app-icon",
         // macOS 26 offers Messages/Mail codes in every text field unless opted out.
         NSAutoFillRequiresTextContentTypeForOneTimeCodeOnMac: true,
         NSLocalNetworkUsageDescription:
@@ -3276,7 +3268,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     buildConfig.win = winConfig;
   }
 
-  return buildConfig;
+  return clankerNames(buildConfig);
 });
 
 const assertPlatformBuildResources = Effect.fn("assertPlatformBuildResources")(function* (
@@ -3286,7 +3278,7 @@ const assertPlatformBuildResources = Effect.fn("assertPlatformBuildResources")(f
   verbose: boolean,
 ) {
   if (platform === "mac") {
-    yield* stageMacIcons(stageResourcesDir, iconAssets.macIconPng, verbose);
+    yield* stageMacIcons(stageResourcesDir, iconAssets, verbose);
     return;
   }
 
@@ -4393,6 +4385,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     options.platform,
     stageResourcesDir,
     {
+      macIconComposerProject: path.join(repoRoot, iconAssets.macIconComposerProject),
       macIconPng: path.join(repoRoot, iconAssets.macIconPng),
       linuxIconPng: path.join(repoRoot, iconAssets.linuxIconPng),
       windowsIconIco: path.join(repoRoot, iconAssets.windowsIconIco),

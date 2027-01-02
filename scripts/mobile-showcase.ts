@@ -17,6 +17,7 @@ import * as NodeURL from "node:url";
 
 import { PNG } from "pngjs";
 
+import { expoIosProject } from "./lib/expoIosProject.ts";
 import showcaseConfig, {
   type ShowcaseAppearance,
   type ShowcaseAndroidDevice,
@@ -45,9 +46,9 @@ const DEV_CLIENT_LAUNCH_FLAGS = "disableOnboarding=1&disableFab=1&disableAutoLau
 const IOS_READY_FILENAME = "T3ShowcaseReadyScene";
 const SERVER_HOST = "0.0.0.0";
 const IOS_SIMULATOR_ARCH = NodeProcess.arch === "arm64" ? "arm64" : "x86_64";
-const IOS_APP_PATH = NodePath.join(
+const IOS_PRODUCTS = NodePath.join(
   MOBILE_ROOT,
-  ".showcase/ios-derived-data/Build/Products/Debug-iphonesimulator/T3Code.app",
+  ".showcase/ios-derived-data/Build/Products/Debug-iphonesimulator",
 );
 const ANDROID_APK_PATH = NodePath.join(
   MOBILE_ROOT,
@@ -770,13 +771,16 @@ async function buildIos(): Promise<string> {
     cwd: MOBILE_ROOT,
     env: MOBILE_BUILD_ENV,
   });
+  const ios = NodePath.join(MOBILE_ROOT, "ios");
+  const project = expoIosProject(await NodeFSP.readdir(ios));
+  if (!project) throw new Error(`Expected one Expo workspace in ${ios}.`);
   await runCommand(
     "xcodebuild",
     [
       "-workspace",
-      NodePath.join(MOBILE_ROOT, "ios/T3Code.xcworkspace"),
+      NodePath.join(ios, project.workspace),
       "-scheme",
-      "T3Code",
+      project.scheme,
       "-configuration",
       "Debug",
       "-sdk",
@@ -790,7 +794,7 @@ async function buildIos(): Promise<string> {
     ],
     { cwd: MOBILE_ROOT, env: MOBILE_BUILD_ENV },
   );
-  return IOS_APP_PATH;
+  return NodePath.join(IOS_PRODUCTS, project.product);
 }
 
 async function buildAndroid(abis: ReadonlyArray<string>): Promise<string> {
@@ -810,6 +814,12 @@ async function buildAndroid(abis: ReadonlyArray<string>): Promise<string> {
     },
   );
   return ANDROID_APK_PATH;
+}
+
+async function existingIosApp(): Promise<string | null> {
+  const products = await NodeFSP.readdir(IOS_PRODUCTS).catch(() => []);
+  const apps = products.filter((name) => name.endsWith(".app"));
+  return apps.length === 1 ? NodePath.join(IOS_PRODUCTS, apps[0]!) : null;
 }
 
 async function existingArtifact(path: string): Promise<string | null> {
@@ -1588,7 +1598,7 @@ async function main(): Promise<void> {
 
     const iosAppPath = hasIos
       ? options.skipBuild
-        ? await existingArtifact(IOS_APP_PATH)
+        ? await existingIosApp()
         : await buildIos()
       : null;
     const androidAbis = captures.flatMap((capture) =>

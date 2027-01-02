@@ -1,4 +1,8 @@
-import { getThemeColorsForAppearance, T3_CHAT_THEME } from "@t3tools/shared/themePalettes";
+import { canonicalizeThemeDefinition } from "@t3tools/shared/themeColors";
+import {
+  T3_CODE_DARK_THEME_COLORS,
+  T3_CODE_LIGHT_THEME_COLORS,
+} from "@t3tools/shared/themePalettes";
 import { describe, expect, it } from "@effect/vitest";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -9,8 +13,6 @@ import {
   encodePreferences,
   resolveAppearance,
 } from "./preferences.logic.ts";
-
-const T3_CHAT_DARK = getThemeColorsForAppearance(T3_CHAT_THEME, "dark")!;
 
 describe("decodePreferences", () => {
   it("defaults a missing or unreadable file", () => {
@@ -54,7 +56,14 @@ describe("decodePreferences", () => {
       lightThemeId: "grove",
       darkThemeId: "custom:mine",
       customThemes: [
-        { id: "mine", label: "Mine", appearance: "dark", colors: T3_CHAT_DARK, managed: true },
+        canonicalizeThemeDefinition({
+          id: "mine",
+          label: "Mine",
+          appearance: "dark",
+          colors: T3_CODE_DARK_THEME_COLORS,
+          variants: { light: T3_CODE_LIGHT_THEME_COLORS },
+          managed: true,
+        }),
       ],
       toolCallVisibility: "hideSuccessful",
       fontId: "dm-sans",

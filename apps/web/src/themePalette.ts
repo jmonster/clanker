@@ -10,7 +10,6 @@ import {
   canonicalizeThemeDefinition as canonicalizeSharedThemeDefinition,
   createVividThemeColors,
   formatThemeColorNumber,
-  getDefaultThemeColors,
   getStandardThemeColors,
   isThemeColor,
   mixThemeRgbColors,
@@ -42,11 +41,10 @@ import {
 } from "@t3tools/shared/themeFile";
 import {
   BUILT_IN_THEMES,
-  EMBER_THEME,
-  GROVE_THEME,
-  IRIS_THEME,
-  OCEAN_THEME,
-  T3_CHAT_THEME,
+  LEGACY_T3_CHAT_DARK_THEME_ID,
+  LEGACY_THEME_ID_ALIASES,
+  APP_DEFAULT_THEME,
+  TWILITE_ZONE_THEME,
   RESERVED_THEME_IDS,
   APP_THEME_VARIABLES,
   THEME_COLOR_ROLES,
@@ -73,7 +71,7 @@ import { applyThemeBackground } from "./themeBackground";
 import { applyThemeCss } from "./themeCss";
 import { themeServerEnvironmentThemesAtom } from "./state/server";
 
-export { EMBER_THEME, GROVE_THEME, IRIS_THEME, OCEAN_THEME, T3_CHAT_THEME, THEME_COLOR_ROLES };
+export { THEME_COLOR_ROLES };
 export type { ThemeAppearance, ThemeColorRole, ThemeColors, ThemeDefinition, ThemeVariants };
 export {
   createVividThemeColors,
@@ -97,18 +95,11 @@ export type {
   ThemeVariantOverrides,
 } from "@t3tools/shared/themeFile";
 
-const T3_CHAT_THEME_ID = "t3-chat" as const;
-const GROVE_THEME_ID = "grove" as const;
-const OCEAN_THEME_ID = "ocean" as const;
-const EMBER_THEME_ID = "ember" as const;
-const IRIS_THEME_ID = "iris" as const;
 export const CUSTOM_THEMES_STORAGE_KEY = "t3code:themes:v1";
 export const THEME_FOLLOW_SYSTEM_STORAGE_KEY = "t3code:theme-follow-system";
 export const THEME_APPEARANCE_MODE_STORAGE_KEY = "t3code:theme-appearance-mode";
 export const THEME_HALVES_STORAGE_KEY = "t3code:theme-halves:v1";
 const ENVIRONMENT_THEMES_STORAGE_KEY = "t3code:environment-themes:v1";
-
-const LEGACY_T3_CHAT_DARK_THEME_ID = "t3-chat-dark";
 
 export const ThemePreference = Schema.String;
 export type ThemePreference = typeof ThemePreference.Type;
@@ -186,7 +177,7 @@ function lenientThemeColorOverrides(
 
 function parseStoredThemeColors(value: unknown, appearance: ThemeAppearance): ThemeColors | null {
   if (!isRecord(value)) return null;
-  return { ...getDefaultThemeColors(appearance), ...lenientThemeColorOverrides(value) };
+  return { ...getStandardThemeColors(appearance), ...lenientThemeColorOverrides(value) };
 }
 
 function parseStoredThemeVariants(
@@ -301,7 +292,7 @@ function publishedThemeColors(
   const base =
     appearance === theme.appearance && theme.canvas !== undefined && theme.accent !== undefined
       ? createVividThemeColors(appearance, theme.canvas, theme.accent)
-      : getStandardPaintedThemeColors(appearance);
+      : getStandardThemeColors(appearance);
   return { ...base, ...lenientThemeColorOverrides(colors ?? {}) };
 }
 
@@ -436,14 +427,6 @@ export function subscribeToCustomThemes(listener: () => void): () => void {
   };
 }
 
-const LEGACY_THEME_ID_ALIASES: Readonly<Record<string, string>> = {
-  [LEGACY_T3_CHAT_DARK_THEME_ID]: T3_CHAT_THEME_ID,
-  "t3-grove": GROVE_THEME_ID,
-  "t3-ocean": OCEAN_THEME_ID,
-  "t3-ember": EMBER_THEME_ID,
-  "t3-iris": IRIS_THEME_ID,
-};
-
 function normalizeThemeId(themeId: string): string {
   return Object.hasOwn(LEGACY_THEME_ID_ALIASES, themeId)
     ? (LEGACY_THEME_ID_ALIASES[themeId] ?? themeId)
@@ -456,28 +439,6 @@ export function canonicalThemePreference(theme: string): string {
 
 function themeIdFromPreference(theme: ThemePreference): string {
   return normalizeThemeId(theme);
-}
-
-function legacyThemeMode(theme: ThemePreference): ThemeAppearance | null {
-  return theme === LEGACY_T3_CHAT_DARK_THEME_ID ? "dark" : null;
-}
-
-// Roles where index.css visibly differs from the shared palette mobile uses: the message
-// bubbles, and the true black dark canvas, chrome, toolbar and terminal.
-const STANDARD_WEB_PAINTED_COLORS: Record<ThemeAppearance, Partial<ThemeColors>> = {
-  light: { messageSurface: "#ebebed" },
-  dark: {
-    canvas: "#000000",
-    chrome: "#000000",
-    toolbar: "#000000",
-    terminalBackground: "#000000",
-    messageSurface: "#1e1e1e",
-  },
-};
-
-/** Close to what index.css paints with no theme selected; other roles, like muted text, differ. */
-function getStandardPaintedThemeColors(appearance: ThemeAppearance): ThemeColors {
-  return { ...getStandardThemeColors(appearance), ...STANDARD_WEB_PAINTED_COLORS[appearance] };
 }
 
 /** A chip kind's per-theme contrast-solved lightness with `color`'s hue and chroma. */
@@ -495,7 +456,10 @@ const CONTEXT_CHIP_CONTRAST = 5;
 const CONTEXT_CHIP_MESSAGE_VARIABLE = "--context-chip-message";
 const CONTEXT_CHIP_INVALID_VARIABLE = "--context-chip-invalid";
 
-function contextChipVariables(colors: ThemeColors): Readonly<Record<string, string>> {
+function contextChipVariables(
+  colors: ThemeColors,
+  colorless: boolean,
+): Readonly<Record<string, string>> {
   // CSS paints surfaces from their unrounded OKLCH, so measure them unrounded.
   const parsedCanvas = parseThemeColor(colors.canvas);
   const canvas = parsedCanvas ? themeOklchToRgb(parsedCanvas.color, false) : THEME_WHITE_FOREGROUND;
@@ -517,7 +481,11 @@ function contextChipVariables(colors: ThemeColors): Readonly<Record<string, stri
   const minContrast = Math.min(CONTEXT_CHIP_CONTRAST, Math.max(blackContrast, whiteContrast));
   const accents: Array<[string, string]> = [
     ...(Object.entries(CONTEXT_CHIP_ACCENTS) as Array<[ContextChipAccentKind, string]>).map(
-      ([kind, accent]): [string, string] => [contextChipColorVariable(kind), accent],
+      ([kind, accent]): [string, string] => [
+        contextChipColorVariable(kind),
+        // A pull request's color is its state. The others' only tells kinds apart, as icons do.
+        colorless && !kind.startsWith("pr-") ? colors.textMuted : accent,
+      ],
     ),
     [CONTEXT_CHIP_INVALID_VARIABLE, colors.errorForeground],
   ];
@@ -533,8 +501,12 @@ function contextChipVariables(colors: ThemeColors): Readonly<Record<string, stri
   return variables;
 }
 
-function applyContextChipVariables(root: HTMLElement, colors: ThemeColors): void {
-  const variables = contextChipVariables(colors);
+function applyContextChipVariables(
+  root: HTMLElement,
+  colors: ThemeColors,
+  colorless = false,
+): void {
+  const variables = contextChipVariables(colors, colorless);
   root.style.removeProperty(CONTEXT_CHIP_MESSAGE_VARIABLE);
   root.style.removeProperty(CONTEXT_CHIP_INVALID_VARIABLE);
   for (const [variable, value] of Object.entries(variables)) {
@@ -571,8 +543,7 @@ export function singleAppearanceOf(theme: ThemeDefinition): ThemeAppearance | nu
 export function getThemePreferenceMode(theme: ThemePreference): ThemeAppearance | null {
   if (theme === "system") return null;
   if (theme === "light" || theme === "dark") return theme;
-  const legacyMode = legacyThemeMode(theme);
-  if (legacyMode) return legacyMode;
+  if (theme === LEGACY_T3_CHAT_DARK_THEME_ID) return "dark";
   return getThemeDefinition(theme)?.appearance ?? null;
 }
 
@@ -845,27 +816,19 @@ export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppe
   if (!root?.style) return;
 
   setThemePreviewAppearance(null);
-  const palette = getThemeDefinition(theme);
-  setAppliedThemeSyntax(palette?.syntax);
-  applyThemeCss(palette?.css);
-  applyThemeBackground(palette?.id);
+  const chosen = getThemeDefinition(theme);
+  const palette: ThemeDefinition = chosen ?? APP_DEFAULT_THEME;
+  setAppliedThemeSyntax(palette.syntax);
+  applyThemeCss(palette.css);
+  applyThemeBackground(chosen?.id);
 
-  if (palette) {
-    root.dataset.themeId = palette.id;
-    const mode = appearance ?? legacyThemeMode(theme) ?? palette.appearance;
-    const colors = getThemeColorsForMode(palette, mode) ?? palette.colors;
-    for (const [role, value] of Object.entries(colors) as Array<[ThemeColorRole, string]>) {
-      root.style.setProperty(APP_THEME_VARIABLES[role], value);
-    }
-    applyContextChipVariables(root, colors);
-    return;
+  root.dataset.themeId = palette.id;
+  const mode = appearance ?? getThemePreferenceMode(theme) ?? palette.appearance;
+  const colors = getThemeColorsForMode(palette, mode) ?? palette.colors;
+  for (const [role, value] of Object.entries(colors) as Array<[ThemeColorRole, string]>) {
+    root.style.setProperty(APP_THEME_VARIABLES[role], value);
   }
-
-  delete root.dataset.themeId;
-  for (const variable of Object.values(APP_THEME_VARIABLES)) {
-    root.style.removeProperty(variable);
-  }
-  applyContextChipVariables(root, getStandardPaintedThemeColors(appearance ?? "light"));
+  applyContextChipVariables(root, colors, palette === TWILITE_ZONE_THEME);
 }
 
 export function resolveThemeAppearance(

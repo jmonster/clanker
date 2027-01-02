@@ -6,144 +6,18 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
     />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content="__APP_BOOT_THEME_COLOR__" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <script>
       (() => {
-        const LIGHT_BACKGROUND = "#ffffff";
-        const DARK_BACKGROUND = "#000000";
+        const bootThemes = __APP_BOOT_THEMES__;
         const CUSTOM_THEMES_STORAGE_KEY = "t3code:themes:v1";
         const ENVIRONMENT_THEMES_STORAGE_KEY = "t3code:environment-themes:v1";
         const THEME_FOLLOW_SYSTEM_STORAGE_KEY = "t3code:theme-follow-system";
         const THEME_APPEARANCE_MODE_STORAGE_KEY = "t3code:theme-appearance-mode";
         const THEME_HALVES_STORAGE_KEY = "t3code:theme-halves:v1";
-        const SPLASH_COLORS = {
-          light: {
-            background: "#ffffff",
-            foreground: "#262626",
-            accent: "#4f46e5",
-          },
-          dark: {
-            background: "#000000",
-            foreground: "#f5f5f5",
-            accent: "#818cf8",
-          },
-        };
-        // These are the runtime defaults used to complete a custom palette
-        // when a stored theme omits a role. Keep them separate from the
-        // unselected splash so a partial custom theme does not flash generic
-        // app colors before React mounts.
-        const DEFAULT_THEME_PALETTES = {
-          light: {
-            background: "oklch(0.982446 0.010114 325.653)",
-            foreground: "oklch(0.325698 0.116116 325.037)",
-            accent: "oklch(0.591646 0.217985 0.584)",
-            chrome: "oklch(0.982446 0.010114 325.653)",
-          },
-          dark: {
-            background: "oklch(0.22813 0.020366 307.469)",
-            foreground: "oklch(0.980735 0.004092 301.426)",
-            accent: "oklch(0.460685 0.185347 4.099)",
-            chrome: "oklch(0.22813 0.020366 307.469)",
-          },
-        };
-        // Keep this small boot-time copy in sync with the built-in palettes so
-        // the selected theme is visible before the app has mounted.
-        const BUILT_IN_THEME_PALETTES = {
-          "t3-chat": {
-            light: {
-              background: "oklch(0.982446 0.010114 325.653)",
-              foreground: "oklch(0.325698 0.116116 325.037)",
-              accent: "oklch(0.591646 0.217985 0.584)",
-              chrome: "oklch(0.982446 0.010114 325.653)",
-            },
-            dark: {
-              background: "oklch(0.22813 0.020366 307.469)",
-              foreground: "oklch(0.980735 0.004092 301.426)",
-              accent: "oklch(0.460685 0.185347 4.099)",
-              chrome: "oklch(0.22813 0.020366 307.469)",
-            },
-          },
-          grove: {
-            light: {
-              background: "oklch(0.972369 0.005497 157.15)",
-              foreground: "oklch(0.222003 0.03479 328.979)",
-              accent: "oklch(0.523295 0.112292 158.089)",
-              chrome: "oklch(0.972369 0.005497 157.15)",
-            },
-            dark: {
-              background: "oklch(0.260865 0.02152 162.75)",
-              foreground: "oklch(0.990339 0.008411 325.64)",
-              accent: "oklch(0.796228 0.133058 157.319)",
-              chrome: "oklch(0.260865 0.02152 162.75)",
-            },
-          },
-          ocean: {
-            light: {
-              background: "oklch(0.974199 0.002856 241.597)",
-              foreground: "oklch(0.222003 0.03479 328.979)",
-              accent: "oklch(0.536684 0.120219 247.01)",
-              chrome: "oklch(0.974199 0.002856 241.597)",
-            },
-            dark: {
-              background: "oklch(0.242641 0.024125 250.573)",
-              foreground: "oklch(0.990339 0.008411 325.64)",
-              accent: "oklch(0.758933 0.105833 241.548)",
-              chrome: "oklch(0.242641 0.024125 250.573)",
-            },
-          },
-          ember: {
-            light: {
-              background: "oklch(0.976527 0.002685 60.725)",
-              foreground: "oklch(0.222003 0.03479 328.979)",
-              accent: "oklch(0.552831 0.129438 44.656)",
-              chrome: "oklch(0.976527 0.002685 60.725)",
-            },
-            dark: {
-              background: "oklch(0.245899 0.019144 42.044)",
-              foreground: "oklch(0.990339 0.008411 325.64)",
-              accent: "oklch(0.762174 0.124117 52.082)",
-              chrome: "oklch(0.245899 0.019144 42.044)",
-            },
-          },
-          iris: {
-            light: {
-              background: "oklch(0.976531 0.003855 303.226)",
-              foreground: "oklch(0.222003 0.03479 328.979)",
-              accent: "oklch(0.525348 0.15373 294.176)",
-              chrome: "oklch(0.976531 0.003855 303.226)",
-            },
-            dark: {
-              background: "oklch(0.225975 0.031062 293.741)",
-              foreground: "oklch(0.990339 0.008411 325.64)",
-              accent: "oklch(0.671712 0.169136 293.929)",
-              chrome: "oklch(0.225975 0.031062 293.741)",
-            },
-          },
-        };
-        const BUILT_IN_THEME_MODES = Object.fromEntries(
-          Object.entries(BUILT_IN_THEME_PALETTES).map(([id, palettes]) => [
-            id,
-            Object.keys(palettes),
-          ]),
-        );
-        const RESERVED_THEME_IDS = [
-          "system",
-          "light",
-          "dark",
-          "t3-chat",
-          "grove",
-          "ocean",
-          "ember",
-          "iris",
-          "t3-chat-dark",
-          "t3-grove",
-          "t3-ocean",
-          "t3-ember",
-          "t3-iris",
-        ];
         const setThemeColor = (color) => {
           for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
             meta.setAttribute("content", color);
@@ -183,7 +57,7 @@
           if (
             !isRecord(value) ||
             !isThemeId(value.id) ||
-            RESERVED_THEME_IDS.includes(value.id) ||
+            bootThemes.reserved.includes(value.id) ||
             !isThemeLabel(value.label) ||
             !isThemeAppearance(value.appearance) ||
             !isRecord(value.colors)
@@ -211,7 +85,7 @@
         };
         // Same precedence as getThemeDefinition: saved custom themes, then published ones.
         const findCustomTheme = (themeId) => {
-          if (RESERVED_THEME_IDS.includes(themeId)) return null;
+          if (bootThemes.reserved.includes(themeId)) return null;
           return (
             findStoredTheme(CUSTOM_THEMES_STORAGE_KEY, themeId) ??
             findStoredTheme(ENVIRONMENT_THEMES_STORAGE_KEY, themeId)
@@ -221,26 +95,17 @@
         try {
           const storedTheme = window.localStorage.getItem("t3code:theme");
           const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-          const LEGACY_THEME_IDS = {
-            "t3-chat-dark": "t3-chat",
-            "t3-grove": "grove",
-            "t3-ocean": "ocean",
-            "t3-ember": "ember",
-            "t3-iris": "iris",
-          };
-          const isLegacyT3ChatDark = storedTheme === "t3-chat-dark";
           const themeId =
-            storedTheme === null ? "" : (LEGACY_THEME_IDS[storedTheme] ?? storedTheme);
-          const legacyMode = isLegacyT3ChatDark ? "dark" : null;
-          const builtInModes = BUILT_IN_THEME_MODES[themeId] ?? null;
-          const customTheme = builtInModes ? null : findCustomTheme(themeId);
-          const themeModes =
-            builtInModes ??
-            (customTheme
+            storedTheme === null ? "" : (bootThemes.aliases[storedTheme] ?? storedTheme);
+          const builtIn = bootThemes.builtIns[themeId];
+          const customTheme = builtIn ? null : findCustomTheme(themeId);
+          const themeModes = builtIn
+            ? Object.keys(builtIn.palettes)
+            : customTheme
               ? ["light", "dark"].filter(
                   (mode) => mode === customTheme.appearance || customTheme.variants?.[mode],
                 )
-              : null);
+              : null;
           const isKnownTheme =
             storedTheme === "light" ||
             storedTheme === "dark" ||
@@ -248,14 +113,16 @@
             themeModes !== null;
           const theme = isKnownTheme && storedTheme ? storedTheme : "system";
           const isThemed = isKnownTheme && themeModes !== null;
-          const baseAppearance = customTheme ? customTheme.appearance : "light";
+          const baseAppearance =
+            storedTheme === bootThemes.legacyDarkThemeId
+              ? "dark"
+              : (customTheme?.appearance ?? builtIn?.appearance ?? "light");
           const systemMode = prefersDark ? "dark" : "light";
           const storedAppearanceMode = window.localStorage.getItem(
             THEME_APPEARANCE_MODE_STORAGE_KEY,
           );
           const storedFollowSystem = window.localStorage.getItem(THEME_FOLLOW_SYSTEM_STORAGE_KEY);
-          const preferenceMode =
-            theme === "light" || theme === "dark" ? theme : (legacyMode ?? baseAppearance);
+          const preferenceMode = theme === "light" || theme === "dark" ? theme : baseAppearance;
           const appearanceMode = isThemePreferenceMode(storedAppearanceMode)
             ? storedAppearanceMode
             : storedFollowSystem === "true"
@@ -277,16 +144,16 @@
             );
             const candidate = isRecord(halvesRaw) ? halvesRaw[wantedMode] : null;
             if (typeof candidate === "string") {
-              const halfId = LEGACY_THEME_IDS[candidate] ?? candidate;
-              const halfBuiltIn = BUILT_IN_THEME_MODES[halfId] ?? null;
+              const halfId = bootThemes.aliases[candidate] ?? candidate;
+              const halfBuiltIn = bootThemes.builtIns[halfId];
               const halfCustom = halfBuiltIn ? null : findCustomTheme(halfId);
-              const halfModes =
-                halfBuiltIn ??
-                (halfCustom
+              const halfModes = halfBuiltIn
+                ? Object.keys(halfBuiltIn.palettes)
+                : halfCustom
                   ? ["light", "dark"].filter(
                       (mode) => mode === halfCustom.appearance || halfCustom.variants?.[mode],
                     )
-                  : null);
+                  : null;
               if (halfModes && halfModes.includes(wantedMode)) {
                 halfThemeId = halfId;
                 halfCustomTheme = halfCustom;
@@ -323,15 +190,15 @@
               : null;
           const customDefaults =
             effectiveCustomTheme && effectiveThemeMode
-              ? DEFAULT_THEME_PALETTES[effectiveThemeMode]
+              ? bootThemes.defaults[effectiveThemeMode]
               : null;
           // The runtime tolerates individual malformed colors, so fall back
           // per role rather than dropping the theme.
           const builtInSplash =
             effectiveIsThemed && !effectiveCustomTheme && effectiveThemeMode
-              ? (BUILT_IN_THEME_PALETTES[effectiveThemeId]?.[effectiveThemeMode] ?? null)
+              ? (bootThemes.builtIns[effectiveThemeId]?.palettes[effectiveThemeMode] ?? null)
               : null;
-          const fallbackSplash = isDark ? SPLASH_COLORS.dark : SPLASH_COLORS.light;
+          const fallbackSplash = bootThemes.defaults[isDark ? "dark" : "light"];
           const customSplash = customColors
             ? {
                 background: isThemeColor(customColors.canvas)
@@ -367,9 +234,7 @@
               : (customDefaults?.chrome ?? fallbackSplash.background)
             : builtInSplash
               ? builtInSplash.chrome
-              : isDark
-                ? DARK_BACKGROUND
-                : LIGHT_BACKGROUND;
+              : fallbackSplash.chrome;
           document.documentElement.style.backgroundColor = chromeColor;
           if (hasSelection) {
             const splashColors = customSplash ?? builtInSplash ?? fallbackSplash;
@@ -386,13 +251,15 @@
           delete document.documentElement.dataset.themeId;
           delete document.documentElement.dataset.themeSelected;
           document.documentElement.classList.toggle("dark", prefersDark);
-          const fallbackColor = prefersDark ? DARK_BACKGROUND : LIGHT_BACKGROUND;
+          const fallbackColor = bootThemes.defaults[prefersDark ? "dark" : "light"].chrome;
           document.documentElement.style.backgroundColor = fallbackColor;
           setThemeColor(fallbackColor);
         }
       })();
     </script>
     <style>
+      /* app boot colors */
+
       html,
       body,
       #root {
@@ -402,15 +269,10 @@
       }
 
       body {
-        background: #ffffff;
-        color: #262626;
+        background: var(--boot-default-background);
+        color: var(--boot-default-foreground);
         font-family:
           -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif;
-      }
-
-      html.dark body {
-        background: #000000;
-        color: #f5f5f5;
       }
 
       #boot-shell {
@@ -440,9 +302,22 @@
       }
 
       #boot-shell-logo {
+        --lamp: var(--boot-default-lamp);
         width: 64px;
         height: 64px;
-        object-fit: contain;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 6;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      #boot-shell-logo circle {
+        fill: var(--lamp);
+      }
+
+      #boot-shell-logo .lamp {
+        stroke: var(--lamp);
       }
 
       #boot-shell-progress {
@@ -507,8 +382,8 @@
       }
 
       #boot-error {
-        --boot-error-fg: #262626;
-        --boot-error-bg: #ffffff;
+        --boot-error-fg: var(--boot-default-foreground);
+        --boot-error-bg: var(--boot-default-background);
         --boot-error-line: color-mix(in srgb, currentColor 12%, transparent);
         display: flex;
         flex-direction: column;
@@ -518,11 +393,6 @@
         padding: clamp(24px, 22vh, 220px) 0 24px;
         font-size: 13px;
         line-height: 20px;
-      }
-
-      html.dark #boot-error {
-        --boot-error-fg: #f5f5f5;
-        --boot-error-bg: #000000;
       }
 
       html[data-theme-selected="true"] #boot-error {
@@ -741,7 +611,12 @@
     <div id="root">
       <div id="boot-shell">
         <div id="boot-shell-card" aria-label="T3 Code splash screen">
-          <img id="boot-shell-logo" src="/apple-touch-icon.png" alt="T3 Code" />
+          <svg id="boot-shell-logo" viewBox="8 4 112 112" role="img" aria-label="T3 Code">
+            <path d="M64 27v11M25 60H14v22h11M103 60h11v22h-11m-58-24 13 12-13 12" />
+            <rect height="66" rx="17" width="78" x="25" y="38" />
+            <circle cx="64" cy="18" r="8.5" />
+            <path class="lamp" d="M68 83h15" />
+          </svg>
           <div id="boot-shell-progress" hidden>
             <p id="boot-shell-progress-title">Finishing update</p>
             <div id="boot-shell-progress-track" aria-hidden="true">

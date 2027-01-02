@@ -1,8 +1,40 @@
-export const BUILT_IN_THEME_IDS = ["t3-chat", "grove", "ocean", "ember", "iris"] as const;
+import {
+  createPixelBriteTheme,
+  PIXEL_BRITE_THEME_ID,
+  TWILITE_ZONE_THEME,
+} from "./clankerThemes.ts";
+
+export { TWILITE_ZONE_THEME };
+
+export const BUILT_IN_THEME_IDS = [
+  PIXEL_BRITE_THEME_ID,
+  TWILITE_ZONE_THEME.id,
+  "t3-chat",
+  "grove",
+  "ocean",
+  "ember",
+  "iris",
+] as const;
 
 export const MOBILE_DEFAULT_THEME_ID = "t3-code";
+const APP_DEFAULT_THEME_ID: BuiltInThemeId = TWILITE_ZONE_THEME.id;
 
-export const MOBILE_THEME_IDS = [MOBILE_DEFAULT_THEME_ID, ...BUILT_IN_THEME_IDS] as const;
+export const MOBILE_BUILT_IN_THEME_IDS = BUILT_IN_THEME_IDS.filter(
+  (id) => id !== APP_DEFAULT_THEME_ID,
+);
+
+export const MOBILE_THEME_IDS = [MOBILE_DEFAULT_THEME_ID, ...MOBILE_BUILT_IN_THEME_IDS] as const;
+
+export type MobileBuiltInThemeId = (typeof MOBILE_BUILT_IN_THEME_IDS)[number];
+
+export const LEGACY_T3_CHAT_DARK_THEME_ID = "t3-chat-dark";
+export const LEGACY_THEME_ID_ALIASES: Readonly<Record<string, string>> = {
+  [LEGACY_T3_CHAT_DARK_THEME_ID]: "t3-chat",
+  "t3-grove": "grove",
+  "t3-ocean": "ocean",
+  "t3-ember": "ember",
+  "t3-iris": "iris",
+};
 
 /** Reserve appearance keywords, built-ins, and legacy aliases so custom themes cannot capture stored preferences. */
 export const RESERVED_THEME_IDS: ReadonlySet<string> = new Set([
@@ -10,11 +42,7 @@ export const RESERVED_THEME_IDS: ReadonlySet<string> = new Set([
   "light",
   "dark",
   ...BUILT_IN_THEME_IDS,
-  "t3-chat-dark",
-  "t3-grove",
-  "t3-ocean",
-  "t3-ember",
-  "t3-iris",
+  ...Object.keys(LEGACY_THEME_ID_ALIASES),
 ]);
 
 /** The mobile default id is valid in saved themes but cannot be published because web/desktop cannot resolve it. */
@@ -307,7 +335,7 @@ const fillPalette = (
   palette: Omit<ThemeColors, keyof ReturnType<typeof followingRoles>> & Partial<ThemeColors>,
 ): ThemeColors => ({ ...followingRoles(palette), ...palette });
 
-export const T3_CHAT_THEME: ThemeDefinition = {
+export const T3_CHAT_THEME = {
   id: "t3-chat",
   label: "T3 Chat",
   appearance: "light",
@@ -418,7 +446,9 @@ export const T3_CHAT_THEME: ThemeDefinition = {
     }),
   },
   sidebarArtwork: true,
-};
+} satisfies ThemeDefinition;
+
+export const PIXEL_BRITE_THEME = createPixelBriteTheme(T3_CHAT_THEME.variants.dark);
 
 export const GROVE_THEME: ThemeDefinition = {
   id: "grove",
@@ -737,6 +767,8 @@ export const IRIS_THEME: ThemeDefinition = {
 };
 
 export const BUILT_IN_THEMES: ReadonlyArray<ThemeDefinition> = [
+  PIXEL_BRITE_THEME,
+  TWILITE_ZONE_THEME,
   T3_CHAT_THEME,
   GROVE_THEME,
   OCEAN_THEME,
@@ -744,12 +776,23 @@ export const BUILT_IN_THEMES: ReadonlyArray<ThemeDefinition> = [
   IRIS_THEME,
 ];
 
+export const APP_DEFAULT_THEME = BUILT_IN_THEMES.find(
+  (theme) => theme.id === APP_DEFAULT_THEME_ID,
+)!;
+
 export function getThemeColorsForAppearance(
   theme: ThemeDefinition,
   appearance: ThemeAppearance,
 ): ThemeColors | null {
   if (theme.appearance === appearance) return theme.colors;
   return theme.variants?.[appearance] ?? null;
+}
+
+export function getAppThemeColors(appearance: ThemeAppearance): ThemeColors {
+  return (
+    getThemeColorsForAppearance(APP_DEFAULT_THEME, appearance) ??
+    (appearance === "dark" ? T3_CODE_DARK_THEME_COLORS : T3_CODE_LIGHT_THEME_COLORS)
+  );
 }
 
 /** The CSS variable each theme role paints, read by both web clients' index.css. */

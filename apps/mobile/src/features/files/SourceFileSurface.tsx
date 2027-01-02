@@ -32,6 +32,7 @@ import { cn } from "../../lib/cn";
 import type { ResolvedMobileCodeSurface } from "../../lib/appearancePreferences";
 import { useAppearanceCodeSurface } from "../settings/appearance/useAppearanceCodeSurface";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import { useHighlightScheme } from "../../lib/useHighlightScheme";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import {
   buildNativeSourceTokens,
@@ -163,7 +164,7 @@ const HighlightedSourceLine = function HighlightedSourceLine(props: {
 };
 
 function useSourceFileModel(props: SourceFileSurfaceProps) {
-  const { themeAppearance: theme } = useAppearancePreferences();
+  const theme = useHighlightScheme();
   const document = prepareSourceFileDocument(props.contents);
   const { contents: normalizedContents, lines, rowsJson } = document;
   const targetIndex =

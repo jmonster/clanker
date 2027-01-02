@@ -74,6 +74,7 @@ import { toolActivityFaviconUrl } from "@t3tools/shared/favicon";
 import { isAgentMcpServerOff } from "@t3tools/shared/agentTools";
 import { useMarkdownCodeHighlight } from "./markdownCodeHighlightState";
 import { highlightCommand, type HighlightedLines, withTokenStarts } from "../../lib/highlights";
+import { useHighlightScheme } from "../../lib/useHighlightScheme";
 import {
   commandHighlightLanguage,
   withVisibleControlCharacters,
@@ -162,7 +163,7 @@ function WorkLogIcon(props: {
   const colorClassName = props.highlighted ? "accent-foreground" : props.colorClassName;
   if (props.icon === "t3-code") {
     return (
-      <T3Wordmark height={10} {...(colorClassName ? { colorClassName } : { color: props.color })} />
+      <T3Wordmark height={16} {...(colorClassName ? { colorClassName } : { color: props.color })} />
     );
   }
   if (props.icon === "computer") {
@@ -1057,24 +1058,22 @@ function WorkspacePreparationRetryButton(props: {
 function ToolCodeText({
   code,
   language,
-  theme,
 }: {
   readonly code: string;
   readonly language: "typescript" | "html" | "json";
-  readonly theme: "light" | "dark";
 }) {
+  const theme = useHighlightScheme();
   const lines = useMarkdownCodeHighlight({ code, language, theme, enabled: true });
   return <HighlightedCodeText code={code} lines={lines} />;
 }
 
 export function CommandCodeText({
   command,
-  theme,
   ...textProps
 }: Pick<AppTextProps, "numberOfLines" | "onTextLayout"> & {
   readonly command: string;
-  readonly theme: "light" | "dark";
 }) {
+  const theme = useHighlightScheme();
   const code = withVisibleControlCharacters(command.trim());
   const lines = useMemo(
     () => highlightCommand(code, commandHighlightLanguage(code), theme),
@@ -1746,24 +1745,14 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
               </>
             ) : call ? (
               [
-                call.command ? (
-                  <CommandCodeText
-                    key="command"
-                    command={call.command}
-                    theme={props.themeAppearance}
-                  />
-                ) : null,
+                call.command ? <CommandCodeText key="command" command={call.command} /> : null,
                 ...(call.args ?? []).map((argument) => {
                   const { key, text, inlineJson } = argument;
                   const language = toolArgumentLanguage(
                     argument,
                     shownItem.type === "dynamic_tool" ? shownItem : undefined,
                   );
-                  const value = language ? (
-                    <ToolCodeText code={text} language={language} theme={props.themeAppearance} />
-                  ) : (
-                    text
-                  );
+                  const value = language ? <ToolCodeText code={text} language={language} /> : text;
                   return language && !inlineJson ? (
                     <View key={key}>
                       <Text className="font-mono text-2xs leading-normal text-foreground-muted">
@@ -1793,11 +1782,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
                         selectable
                         className="font-mono text-2xs leading-normal text-foreground"
                       >
-                        {isJsonToolText(line) ? (
-                          <ToolCodeText code={line} language="json" theme={props.themeAppearance} />
-                        ) : (
-                          line
-                        )}
+                        {isJsonToolText(line) ? <ToolCodeText code={line} language="json" /> : line}
                       </Text>
                     ) : (
                       line
@@ -1806,7 +1791,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
             ) : fullDetail ? (
               <Text selectable className="font-mono text-2xs leading-normal text-foreground-muted">
                 {isJsonToolText(fullDetail) ? (
-                  <ToolCodeText code={fullDetail} language="json" theme={props.themeAppearance} />
+                  <ToolCodeText code={fullDetail} language="json" />
                 ) : (
                   fullDetail
                 )}
@@ -1821,11 +1806,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
                 )}
               >
                 {isJsonToolText(fetchedOutput) ? (
-                  <ToolCodeText
-                    code={fetchedOutput}
-                    language="json"
-                    theme={props.themeAppearance}
-                  />
+                  <ToolCodeText code={fetchedOutput} language="json" />
                 ) : (
                   fetchedOutput
                 )}

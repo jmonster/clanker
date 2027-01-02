@@ -53,6 +53,8 @@ import { writeCopiedSelectionComposerContext } from "./selectionCopyComposerCont
 import { canWriteClipboard } from "../lib/clipboardWriteAccess";
 import { copyTextWithHaptic } from "../lib/copyTextWithHaptic";
 import type { HighlightScheme } from "../lib/highlights";
+import { getMobileThemeSyntax, type MobileThemeId } from "../lib/mobileTheme";
+import { useHighlightScheme } from "../lib/useHighlightScheme";
 import {
   enrichedTextLinkRegex,
   enrichedModelDetails,
@@ -60,9 +62,49 @@ import {
   enrichedLinkVariantPattern,
 } from "../lib/enrichedLinkPresentation";
 
+const GITHUB_SYNTAX_COLORS = {
+  dark: {
+    keyword: "#ff7b72",
+    string: "#a5d6ff",
+    number: "#79c0ff",
+    constant: "#79c0ff",
+    comment: "#8b949e",
+    function: "#d2a8ff",
+    type: "#ffa657",
+    property: "#79c0ff",
+    tag: "#7ee787",
+    attribute: "#79c0ff",
+  },
+  light: {
+    keyword: "#cf222e",
+    string: "#0a3069",
+    number: "#0550ae",
+    constant: "#0550ae",
+    comment: "#6e7781",
+    function: "#8250df",
+    type: "#953800",
+    property: "#0550ae",
+    tag: "#116329",
+    attribute: "#0550ae",
+  },
+};
+
+function codeBlockSyntaxColors(themeId: MobileThemeId, appearance: "light" | "dark") {
+  const colors = GITHUB_SYNTAX_COLORS[appearance];
+  const syntax = getMobileThemeSyntax(themeId, appearance);
+  if (!syntax) return colors;
+  return Object.fromEntries(
+    Object.entries(colors).map(([token, color]) => [
+      token,
+      (token === "constant" ? syntax.number : syntax[token])?.color ?? color,
+    ]),
+  );
+}
+
 function enrichedStyle(
   style: SelectableMarkdownTextProps["textStyle"],
-  dark: boolean,
+  themeId: MobileThemeId,
+  appearance: "light" | "dark",
   fontScale: number,
   textAlign?: SelectableMarkdownTextProps["textAlign"],
 ): MarkdownStyle {
@@ -137,31 +179,7 @@ function enrichedStyle(
       fontSize: style.fontSize * 0.9,
       ...block,
       padding: 12,
-      syntaxColors: dark
-        ? {
-            keyword: "#ff7b72",
-            string: "#a5d6ff",
-            number: "#79c0ff",
-            constant: "#79c0ff",
-            comment: "#8b949e",
-            function: "#d2a8ff",
-            type: "#ffa657",
-            property: "#79c0ff",
-            tag: "#7ee787",
-            attribute: "#79c0ff",
-          }
-        : {
-            keyword: "#cf222e",
-            string: "#0a3069",
-            number: "#0550ae",
-            constant: "#0550ae",
-            comment: "#6e7781",
-            function: "#8250df",
-            type: "#953800",
-            property: "#0550ae",
-            tag: "#116329",
-            attribute: "#0550ae",
-          },
+      syntaxColors: codeBlockSyntaxColors(themeId, appearance),
     },
     blockquote: {
       ...body,
@@ -567,7 +585,8 @@ function SegmentedEnrichedMarkdownText(
 function EnrichedMarkdownBlock(props: SelectableMarkdownTextProps) {
   const { renderImage, resolveImageSource, fileEmbedLabel } = props;
   const gt = useGT();
-  const { themeAppearance, mathRenderingEnabled } = useAppearancePreferences();
+  const { themeAppearance, themeId, mathRenderingEnabled } = useAppearancePreferences();
+  const highlightScheme = useHighlightScheme();
   const mathEnabled = mathRenderingEnabled && !props.userMessage;
   // The library fills in {n}, {content} and {speech} itself when VoiceOver or TalkBack speaks.
   const accessibilityLabels = useMemo<AccessibilityLabels>(
@@ -716,8 +735,8 @@ function EnrichedMarkdownBlock(props: SelectableMarkdownTextProps) {
   };
   const { fontScale } = useWindowDimensions();
   const baseMarkdownStyle = useMemo(
-    () => enrichedStyle(props.textStyle, themeAppearance === "dark", fontScale, props.textAlign),
-    [props.textStyle, props.textAlign, themeAppearance, fontScale],
+    () => enrichedStyle(props.textStyle, themeId, themeAppearance, fontScale, props.textAlign),
+    [props.textStyle, props.textAlign, themeId, themeAppearance, fontScale],
   );
   // Link variants change as a message streams. The code renderer reads only the base style, so
   // it stays the same function and the library keeps its rendered blocks.
@@ -742,7 +761,7 @@ function EnrichedMarkdownBlock(props: SelectableMarkdownTextProps) {
         props.textStyle,
         baseMarkdownStyle,
         mathEnabled,
-        themeAppearance,
+        highlightScheme,
         accessibilityLabels,
         selectionMenuConfig,
       ),

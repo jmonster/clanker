@@ -4,7 +4,6 @@ import { test as base } from "@e2e-dev/mobile";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
-import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import { APP_DIR, MOBILE, MOBILE_T3_HOME } from "../e2e.config.ts";
@@ -20,24 +19,18 @@ export interface MobileT3 extends T3State {
 }
 
 const decodePrepared = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(Schema.Struct({ fingerprint: Schema.String })),
+  Schema.fromJsonString(Schema.Struct({ file: Schema.String })),
 );
 
 /** The dev client built for this checkout's native code, from the shared cache. */
 const devClientPath = Effect.gen(function* () {
-  const path = yield* Path.Path;
   const prepared = yield* run(
     yield* HostProcess.ExecutablePath,
     ["scripts/mobile-native-client.ts", "ensure", "ios", "--prepare"],
     { cwd: APP_DIR },
   );
-  const { fingerprint } = yield* decodePrepared(prepared.stdout.trim().split("\n").at(-1) ?? "");
-  return path.join(
-    yield* HostProcess.HomeDirectory,
-    ".cache/t3code/native-clients/artifacts/ios/development",
-    fingerprint,
-    "T3CodeDev.app",
-  );
+  const { file } = yield* decodePrepared(prepared.stdout.trim().split("\n").at(-1) ?? "");
+  return file;
 });
 
 // A leased device is wiped when it returns to the pool, so one install and pairing last the run.

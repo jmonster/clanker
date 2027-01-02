@@ -3,13 +3,22 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import tailwindColors from "tailwindcss/colors";
-import { BUILT_IN_THEME_IDS, type BuiltInThemeId } from "@t3tools/shared/themePalettes";
+import {
+  APP_DEFAULT_THEME,
+  getAppThemeColors,
+  getThemeColorsForAppearance,
+  MOBILE_BUILT_IN_THEME_IDS,
+  PIXEL_BRITE_THEME,
+  TWILITE_ZONE_THEME,
+  type MobileBuiltInThemeId,
+  type ThemeDefinition,
+} from "@t3tools/shared/themePalettes";
 
 import {
   createMobileThemeVariables,
-  getMobileThemeColors,
   getMobileThemeVariables,
   DEFAULT_MOBILE_THEME_ID,
+  themeColorWithAlpha,
   type MobileThemeAppearance,
 } from "../src/lib/mobileTheme.ts";
 
@@ -157,30 +166,60 @@ const ADAPTIVE_COLORS: Readonly<Record<string, readonly [light: string, dark: st
   "--color-adaptive-zinc-600-300": [color("zinc", 600), color("zinc", 300)],
 };
 
-export const customThemeNames = BUILT_IN_THEME_IDS.flatMap((themeId) =>
+type StatusColors = Readonly<Partial<Record<string, readonly [light: string, dark: string]>>>;
+
+const themeColors = (theme: ThemeDefinition) => {
+  const light = getThemeColorsForAppearance(theme, "light") ?? theme.colors;
+  const dark = getThemeColorsForAppearance(theme, "dark") ?? theme.colors;
+  return (role: keyof typeof light) => [light[role], dark[role]] as const;
+};
+
+const inkOnPaper = themeColors(TWILITE_ZONE_THEME);
+
+/** As in the web app's index.css: work and plans are ink in Clanker, and neon in Pixel Brite. */
+const STATUS_COLORS: Readonly<Record<string, StatusColors>> = {
+  [TWILITE_ZONE_THEME.id]: {
+    sky: inkOnPaper("text"),
+    indigo: inkOnPaper("warningForeground"),
+    fuchsia: inkOnPaper("warningForeground"),
+    violet: inkOnPaper("textMuted"),
+    emerald: inkOnPaper("updateForeground"),
+  },
+  [PIXEL_BRITE_THEME.id]: {
+    sky: themeColors(PIXEL_BRITE_THEME)("updateForeground"),
+    indigo: ["#c40a6c", "#ff5cb3"],
+    emerald: ["#4d6b00", "#ccff00"],
+  },
+};
+
+export const customThemeNames = MOBILE_BUILT_IN_THEME_IDS.flatMap((themeId) =>
   APPEARANCES.map((appearance) => `${themeId}-${appearance}`),
 );
 
-const adaptiveVariablesFor = (appearance: MobileThemeAppearance) =>
+const adaptiveVariablesFor = (appearance: MobileThemeAppearance, themeId: string) =>
   Object.fromEntries(
-    Object.entries(ADAPTIVE_COLORS).map(([name, [light, dark]]) => [
-      name,
-      appearance === "light" ? light : dark,
-    ]),
+    Object.entries(ADAPTIVE_COLORS).map(([name, pair]) => {
+      const index = appearance === "light" ? 0 : 1;
+      const family = name.slice("--color-adaptive-".length).split("-")[0]!;
+      const status = STATUS_COLORS[themeId]?.[family]?.[index];
+      if (status === undefined) return [name, pair[index]];
+      const percentage = /\/ ([\d.]+)%/.exec(pair[index])?.[1];
+      return [
+        name,
+        percentage === undefined ? status : themeColorWithAlpha(status, Number(percentage) / 100),
+      ];
+    }),
   );
 
-const variablesFor = (themeId: BuiltInThemeId, appearance: MobileThemeAppearance) => ({
+const variablesFor = (themeId: MobileBuiltInThemeId, appearance: MobileThemeAppearance) => ({
   ...getMobileThemeVariables(themeId, appearance),
-  ...adaptiveVariablesFor(appearance),
+  ...adaptiveVariablesFor(appearance, themeId),
   ...clerkVariablesFor(appearance),
 });
 
 // Profile pages must match Clerk's build-time palette even with a named app theme.
 const clerkColorsFor = (appearance: MobileThemeAppearance) => {
-  const variables = createMobileThemeVariables(
-    getMobileThemeColors(DEFAULT_MOBILE_THEME_ID, appearance),
-    appearance,
-  );
+  const variables = createMobileThemeVariables(getAppThemeColors(appearance), appearance);
   return {
     primary: variables["--color-primary"],
     background: variables["--color-sheet-solid"],
@@ -223,11 +262,11 @@ export const renderUniwindThemesCSS = () => {
     ...APPEARANCES.map((appearance) =>
       renderVariant(appearance, {
         ...getMobileThemeVariables(DEFAULT_MOBILE_THEME_ID, appearance),
-        ...adaptiveVariablesFor(appearance),
+        ...adaptiveVariablesFor(appearance, APP_DEFAULT_THEME.id),
         ...clerkVariablesFor(appearance),
       }),
     ),
-    ...BUILT_IN_THEME_IDS.flatMap((themeId) =>
+    ...MOBILE_BUILT_IN_THEME_IDS.flatMap((themeId) =>
       APPEARANCES.map((appearance) =>
         renderVariant(`${themeId}-${appearance}`, variablesFor(themeId, appearance)),
       ),

@@ -9,7 +9,8 @@ import { NitroModules } from "react-native-nitro-modules";
 import { highlightLanguageId } from "./highlightLanguage";
 import { HIGHLIGHTS_THEME_STYLES } from "./highlights.generated";
 
-export type HighlightScheme = "light" | "dark";
+/** An appearance's own code colors, or those of a theme that has some. */
+export type HighlightScheme = keyof typeof HIGHLIGHTS_THEME_STYLES;
 
 export interface HighlightedToken {
   readonly content: string;

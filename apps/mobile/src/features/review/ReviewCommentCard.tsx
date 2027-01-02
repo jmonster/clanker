@@ -15,6 +15,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import { useHighlightScheme } from "../../lib/useHighlightScheme";
 import { useAppearanceCodeSurface } from "../settings/appearance/useAppearanceCodeSurface";
 import { resolveNativeReviewDiffView } from "../diffs/nativeReviewDiffSurface";
 import {
@@ -59,6 +60,7 @@ export const ReviewCommentCard = memo(function ReviewCommentCard(props: {
   const messages = useMessages();
   const markdownStyles = useMarkdownPreviewStyles();
   const { themeAppearance: appearanceScheme, themeId } = useAppearancePreferences();
+  const highlightTheme = useHighlightScheme();
   const appTheme = useUniwindTheme();
   const [NativeReviewDiffView] = useState(() => resolveNativeReviewDiffView());
   const patch = useMemo(() => buildReviewCommentPatch(props.comment), [props.comment]);
@@ -95,13 +97,13 @@ export const ReviewCommentCard = memo(function ReviewCommentCard(props: {
     code: addedRows.map((row) => row.content ?? "").join("\n"),
     language,
     enabled: addedRows.length > 0,
-    theme: appearanceScheme,
+    theme: highlightTheme,
   });
   const deletedTokens = useMarkdownCodeHighlight({
     code: deletedRows.map((row) => row.content ?? "").join("\n"),
     language,
     enabled: deletedRows.length > 0,
-    theme: appearanceScheme,
+    theme: highlightTheme,
   });
   const snippetTokens = useMarkdownCodeHighlight({
     code: reviewCommentDiffText(props.comment.diff),
@@ -109,7 +111,7 @@ export const ReviewCommentCard = memo(function ReviewCommentCard(props: {
       ? language
       : (props.comment.fenceLanguage ?? language),
     enabled: compactNativeRows.length === 0,
-    theme: appearanceScheme,
+    theme: highlightTheme,
   });
   const nativeTokensJson = useMemo(
     () =>

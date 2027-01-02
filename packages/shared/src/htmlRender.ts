@@ -1,9 +1,4 @@
-import {
-  T3_CODE_DARK_THEME_COLORS,
-  T3_CODE_LIGHT_THEME_COLORS,
-  type ThemeAppearance,
-  type ThemeColors,
-} from "./themePalettes.ts";
+import { getAppThemeColors, type ThemeAppearance, type ThemeColors } from "./themePalettes.ts";
 import { GENERIC_MIME_TYPES } from "./image.ts";
 import {
   HOST_CONTEXT_CHANGED_METHOD,
@@ -582,8 +577,8 @@ function hasViewportMeta(markup: string): boolean {
 }
 
 function bootstrapMarkup(markup: string): string {
-  const dark = htmlRenderTheme(T3_CODE_DARK_THEME_COLORS, "dark");
-  const light = htmlRenderTheme(T3_CODE_LIGHT_THEME_COLORS, "light");
+  const dark = htmlRenderTheme(getAppThemeColors("dark"), "dark");
+  const light = htmlRenderTheme(getAppThemeColors("light"), "light");
   const defaultCss = `${rootRule(dark)}@media (prefers-color-scheme: light){${rootRule(light)}}`;
   return [
     /<meta\s[^<>]*charset/i.test(markup.slice(0, 4096)) ? "" : '<meta charset="utf-8">',

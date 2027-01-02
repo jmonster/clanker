@@ -1,6 +1,7 @@
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { expoIosProject } from "./lib/expoIosProject.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { isCommandAvailable, resolveSpawnCommand } from "@t3tools/shared/shell";
 import * as Clock from "effect/Clock";
@@ -140,19 +141,27 @@ interface ClientApp {
   readonly directory: string;
   readonly packageName: string;
   readonly bundleId: Record<NativePlatform, string>;
-  readonly artifactNames: Record<NativePlatform, string>;
   /** Cache key segment; the fingerprint follows it. */
   readonly variant: string;
   readonly install: string;
   readonly next: string;
 }
+const androidArtifact = "app-debug.apk";
+
+const iosBundle = Effect.fn("nativeClient.iosBundle")(function* (directory: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const bundles = (yield* fs.readDirectory(directory)).filter((name) => name.endsWith(".app"));
+  if (bundles.length !== 1 || !bundles[0])
+    return yield* new NativeClientError({ message: `Expected one simulator app in ${directory}.` });
+  return bundles[0];
+});
+
 const clientApps = {
   expo: {
     name: "expo",
     directory: "apps/mobile",
     packageName: "@t3tools/mobile",
     bundleId: { ios: "com.t3tools.t3code.dev", android: "com.t3tools.t3code.dev" },
-    artifactNames: { ios: "T3CodeDev.app", android: "app-debug.apk" },
     variant: "development",
     install: "vp run mobile:install",
     next: "start Metro with vp run dev:client",
@@ -162,7 +171,6 @@ const clientApps = {
     directory: "apps/mobile-nitro",
     packageName: "@t3tools/mobile-nitro",
     bundleId: { ios: "com.t3tools.nitrotrial.dev", android: "com.t3tools.nitrotrial" },
-    artifactNames: { ios: "ReactNitro.app", android: "app-debug.apk" },
     variant: "nitro-development",
     install: "vp run mobile:install --app nitro",
     next: "run vp run start in apps/mobile-nitro and launch the app with -NitroUIDevServerURL http://localhost:8081 (Android: --es NitroUIDevServerURL)",
@@ -594,7 +602,6 @@ const download = Effect.fn("nativeClient.download")(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const client = yield* HttpClient.HttpClient;
-  const { artifactNames } = yield* ClientApp;
   const response = yield* client.execute(
     authorized(remote, HttpClientRequest.get(`${remote.url}/${key}`)),
   );
@@ -617,7 +624,7 @@ const download = Effect.fn("nativeClient.download")(function* (
         Effect.ensuring(fs.remove(archive, { force: true }).pipe(Effect.ignore)),
       );
     } else {
-      yield* response.stream.pipe(Stream.run(fs.sink(path.join(staging, artifactNames.android))));
+      yield* response.stream.pipe(Stream.run(fs.sink(path.join(staging, androidArtifact))));
     }
     if ((yield* hashBundle(staging)) !== expected)
       return yield* new NativeClientError({ message: "Cached native client failed verification." });
@@ -640,7 +647,6 @@ const upload = Effect.fn("nativeClient.upload")(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk);
-  const { artifactNames } = yield* ClientApp;
   const created = yield* client
     .execute(
       authorized(remote, HttpClientRequest.post(`${remote.url}/${key}/uploads`)).pipe(
@@ -660,9 +666,9 @@ const upload = Effect.fn("nativeClient.upload")(function* (
     const file =
       platform === "ios"
         ? path.join(directory, "client.tgz")
-        : path.join(artifact, artifactNames.android);
+        : path.join(artifact, androidArtifact);
     if (platform === "ios")
-      yield* command("tar", ["-czf", file, "-C", artifact, artifactNames.ios]);
+      yield* command("tar", ["-czf", file, "-C", artifact, yield* iosBundle(artifact)]);
     const handle = yield* fs.open(file);
     const parts: Array<{ partNumber: number; etag: string }> = [];
     for (let partNumber = 1; ; partNumber++) {
@@ -753,10 +759,7 @@ const buildIosOnEas = Effect.fn("nativeClient.buildIosOnEas")(function* (staging
   yield* command("curl", ["-fsSL", "--retry", "3", "-o", archive, build.artifacts.buildUrl]);
   yield* command("tar", ["-xzf", archive, "-C", staging]);
   yield* fs.remove(archive);
-  const app = (yield* fs.readDirectory(staging)).find((name) => name.endsWith(".app"));
-  if (!app) return yield* new NativeClientError({ message: "The EAS build archive has no .app." });
-  const { ios } = (yield* ClientApp).artifactNames;
-  if (app !== ios) yield* fs.rename(path.join(staging, app), path.join(staging, ios));
+  yield* iosBundle(staging);
 });
 
 const simulatorBuild = [
@@ -774,7 +777,6 @@ const buildExpo = Effect.fn("nativeClient.buildExpo")(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const { repo, app } = yield* roots;
-  const { artifactNames } = yield* ClientApp;
   const tracked = yield* command("git", ["ls-files", `apps/mobile/${platform}`], false, repo);
   if (tracked)
     return yield* new NativeClientError({
@@ -796,22 +798,26 @@ const buildExpo = Effect.fn("nativeClient.buildExpo")(function* (
       android,
     );
     return yield* fs.copyFile(
-      path.join(android, "app/build/outputs/apk/debug", artifactNames.android),
-      path.join(staging, artifactNames.android),
+      path.join(android, "app/build/outputs/apk/debug", androidArtifact),
+      path.join(staging, androidArtifact),
     );
   }
   yield* prebuild;
   const output = yield* fs.makeTempDirectoryScoped({ prefix: "t3-native-client-" });
   yield* command("pod", ["install"], true, path.join(app, "ios"));
+  const ios = path.join(app, "ios");
+  const project = expoIosProject(yield* fs.readDirectory(ios));
+  if (!project)
+    return yield* new NativeClientError({ message: `Expected one Expo workspace in ${ios}.` });
   // One device-independent arm64 simulator build installs on every iPhone and iPad simulator.
   yield* command(
     "xcrun",
     [
       "xcodebuild",
       "-workspace",
-      path.join(app, "ios/T3CodeDev.xcworkspace"),
+      path.join(ios, project.workspace),
       "-scheme",
-      "T3CodeDev",
+      project.scheme,
       ...simulatorBuild,
       "-derivedDataPath",
       output,
@@ -822,8 +828,8 @@ const buildExpo = Effect.fn("nativeClient.buildExpo")(function* (
     true,
   );
   yield* command("ditto", [
-    path.join(output, "Build/Products/Debug-iphonesimulator", artifactNames.ios),
-    path.join(staging, artifactNames.ios),
+    path.join(output, "Build/Products/Debug-iphonesimulator", project.product),
+    path.join(staging, project.product),
   ]);
 });
 
@@ -836,7 +842,6 @@ const buildNitro = Effect.fn("nativeClient.buildNitro")(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const { app } = yield* roots;
-  const { artifactNames } = yield* ClientApp;
   if (platform === "ios" && !(yield* hasXcode))
     return yield* new NativeClientError({
       message: "The Nitro iOS client builds with Xcode 27 on an Apple silicon Mac.",
@@ -851,8 +856,8 @@ const buildNitro = Effect.fn("nativeClient.buildNitro")(function* (
       android,
     );
     return yield* fs.copyFile(
-      path.join(android, "app/build/outputs/apk/debug", artifactNames.android),
-      path.join(staging, artifactNames.android),
+      path.join(android, "app/build/outputs/apk/debug", androidArtifact),
+      path.join(staging, androidArtifact),
     );
   }
   // The CLI's own DerivedData, so a rebuild after a native edit is incremental.
@@ -876,8 +881,8 @@ const buildNitro = Effect.fn("nativeClient.buildNitro")(function* (
     true,
   );
   yield* command("ditto", [
-    path.join(output, "Build/Products/Debug-iphonesimulator", artifactNames.ios),
-    path.join(staging, artifactNames.ios),
+    path.join(output, "Build/Products/Debug-iphonesimulator", "ReactNitro.app"),
+    path.join(staging, "ReactNitro.app"),
   ]);
 });
 
@@ -1152,13 +1157,24 @@ export const resolveArtifact = Effect.fn("nativeClient.resolveArtifact")(functio
   const app = yield* ClientApp;
   const key = clientKey(app, platform, abi, fingerprint);
   const directory = path.join(home, ".cache/t3code/native-clients/artifacts", key);
-  const artifact = { directory, file: path.join(directory, app.artifactNames[platform]) };
-  if (yield* fs.exists(artifact.file)) {
+  const artifact = Effect.fnUntraced(function* (source: ArtifactSource) {
+    const file = path.join(
+      directory,
+      platform === "ios" ? yield* iosBundle(directory) : androidArtifact,
+    );
+    return {
+      directory,
+      file,
+      source,
+      buildMs: source === "build" ? 0 : yield* readBuildMs(directory),
+    };
+  });
+  if (yield* fs.exists(directory)) {
     yield* Console.error(`Using cached client ${key}.`);
     // Pruning keeps the most recently used, so a client another checkout is installing stays.
     const now = yield* Clock.currentTimeMillis;
     yield* fs.utimes(directory, now / 1000, now / 1000).pipe(Effect.ignore);
-    return { ...artifact, source: "local" as const, buildMs: yield* readBuildMs(directory) };
+    return yield* artifact("local");
   }
   yield* fs.makeDirectory(path.dirname(directory), { recursive: true });
   const remote = yield* remoteCache(home);
@@ -1172,7 +1188,7 @@ export const resolveArtifact = Effect.fn("nativeClient.resolveArtifact")(functio
     );
     if (downloaded) {
       yield* prune(path.dirname(directory), fingerprint);
-      return { ...artifact, source: "remote" as const, buildMs: yield* readBuildMs(directory) };
+      return yield* artifact("remote");
     }
   }
   const { mode, reason } = yield* nativeBuildMode(home);
@@ -1181,7 +1197,7 @@ export const resolveArtifact = Effect.fn("nativeClient.resolveArtifact")(functio
     (yield* buildOnBlacksmith(remote, platform, abi, fingerprint, key, directory, mode))
   ) {
     yield* prune(path.dirname(directory), fingerprint);
-    return { ...artifact, source: "remote" as const, buildMs: yield* readBuildMs(directory) };
+    return yield* artifact("remote");
   }
   if (mode === "remote")
     return yield* new NativeClientError({
@@ -1223,7 +1239,7 @@ export const resolveArtifact = Effect.fn("nativeClient.resolveArtifact")(functio
       ),
     );
   }
-  return { ...artifact, source: "build" as const, buildMs: 0 };
+  return yield* artifact("build");
 });
 
 const describe = (error: unknown) =>
@@ -1505,7 +1521,12 @@ const main = Command.make(
         `Client ready for ${platform} (${artifact.source}); lease a device and install.`,
       );
       return yield* Console.log(
-        yield* encodeOutput({ status: "ready", source: artifact.source, fingerprint: current }),
+        yield* encodeOutput({
+          status: "ready",
+          source: artifact.source,
+          fingerprint: current,
+          file: artifact.file,
+        }),
       );
     }
     if (Option.isSome(session)) {

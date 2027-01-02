@@ -1,4 +1,3 @@
-import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { MonitorIcon, MoonIcon, PaletteIcon, SunIcon } from "lucide-react";
 
@@ -15,8 +14,9 @@ import {
 } from "./CommandPalette.logic";
 import { toggleThemeEditorForTheme } from "./settings/themeEditorStore";
 import {
-  STANDARD_THEME_CARDS,
+  THEME_PICKER_CARDS,
   getThemeCardDefinition,
+  themeCardId,
   ThemePreviewCircle,
 } from "./settings/ThemePreviewCircles";
 import { stackedThreadToast, toastManager } from "./ui/toast";
@@ -42,10 +42,10 @@ export function notifyThemeSaveFailure(m: MessageResolver): void {
 function useThemeCards() {
   const customThemes = useCustomThemes();
   const environmentThemes = useEnvironmentThemeDefinitions();
-  const seen = new Set<string>();
+  const seen = new Set(THEME_PICKER_CARDS.map((card) => card.id));
   return [
-    ...STANDARD_THEME_CARDS.map((card) => ({ ...card, id: null })),
-    ...[...BUILT_IN_THEMES, ...customThemes, ...environmentThemes]
+    ...THEME_PICKER_CARDS,
+    ...[...customThemes, ...environmentThemes]
       .filter((definition) => {
         if (seen.has(definition.id)) return false;
         seen.add(definition.id);
@@ -95,7 +95,9 @@ export function useCommandPaletteThemeItems() {
           icon: <PaletteIcon className={ITEM_ICON_CLASS} />,
           titleTrailingContent: (
             <span className="flex shrink-0 items-center gap-2">
-              {(themeHalves?.[resolvedTheme] ?? getThemeDefinition(theme)?.id ?? null) === id ? (
+              {themeCardId(
+                themeHalves?.[resolvedTheme] ?? getThemeDefinition(theme)?.id ?? null,
+              ) === id ? (
                 <span className="text-xs text-muted-foreground/70">
                   <T context="the theme or mode in use now">Current</T>
                 </span>

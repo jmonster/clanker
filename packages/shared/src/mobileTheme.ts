@@ -1,12 +1,12 @@
 import type { ProjectIconColor } from "@t3tools/contracts/project";
 import {
+  getAppThemeColors,
   BUILT_IN_THEMES,
-  T3_CHAT_THEME,
-  T3_CODE_LIGHT_THEME_COLORS,
-  T3_CODE_DARK_THEME_COLORS,
+  APP_DEFAULT_THEME,
   getThemeColorsForAppearance,
   MOBILE_DEFAULT_THEME_ID,
   MOBILE_THEME_IDS as SHARED_MOBILE_THEME_IDS,
+  PIXEL_BRITE_THEME,
   RESERVED_THEME_IDS,
   THEME_COLOR_ROLES,
   type MobileThemeId as SharedMobileThemeId,
@@ -14,6 +14,7 @@ import {
   type ThemeColorRole,
   type ThemeColors,
   type ThemeDefinition,
+  type ThemeSyntax,
 } from "@t3tools/shared/themePalettes";
 import {
   STANDARD_THEME_PREVIEW_COLORS,
@@ -54,9 +55,11 @@ export const MOBILE_THEME_OPTIONS: ReadonlyArray<{
   readonly id: MobileThemeId;
   readonly label: string;
 }> = [
-  { id: DEFAULT_MOBILE_THEME_ID, label: "T3 Code" },
+  ...BUILT_IN_THEMES.map((theme) => ({
+    id: theme === APP_DEFAULT_THEME ? DEFAULT_MOBILE_THEME_ID : (theme.id as MobileThemeId),
+    label: theme.label,
+  })),
   { id: "material-you", label: "Material You" },
-  ...BUILT_IN_THEMES.map((theme) => ({ id: theme.id as MobileThemeId, label: theme.label })),
 ];
 
 export type MobileThemeVariable = keyof ReturnType<typeof createMobileThemeVariables>;
@@ -99,7 +102,7 @@ function availableMobileThemeId(
   appearance: MobileThemeAppearance,
   customThemes: CustomThemes,
 ): MobileThemeId {
-  if (!isMobileThemeId(value)) return DEFAULT_MOBILE_THEME_ID;
+  if (value === APP_DEFAULT_THEME.id || !isMobileThemeId(value)) return DEFAULT_MOBILE_THEME_ID;
   return isCustomMobileThemeId(value) && !customThemeColors(value, appearance, customThemes)
     ? DEFAULT_MOBILE_THEME_ID
     : value;
@@ -119,7 +122,7 @@ function readSavedThemeColors(
 ): ThemeColors | null {
   if (typeof value !== "object" || value === null) return null;
   const saved = value as Partial<Record<ThemeColorRole, unknown>>;
-  const fallback = appearance === "dark" ? T3_CODE_DARK_THEME_COLORS : T3_CODE_LIGHT_THEME_COLORS;
+  const fallback = getAppThemeColors(appearance);
   return Object.fromEntries(
     THEME_COLOR_ROLES.map((role) => {
       const color = saved[role];
@@ -786,10 +789,22 @@ export function getMobileThemeColors(
     return custom ?? getMobileThemeColors(DEFAULT_MOBILE_THEME_ID, appearance);
   }
   if (themeId === DEFAULT_MOBILE_THEME_ID) {
-    return appearance === "dark" ? T3_CODE_DARK_THEME_COLORS : T3_CODE_LIGHT_THEME_COLORS;
+    return getAppThemeColors(appearance);
   }
-  const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === themeId) ?? T3_CHAT_THEME;
+  const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === themeId) ?? APP_DEFAULT_THEME;
   return getThemeColorsForAppearance(theme, appearance) ?? theme.colors;
+}
+
+/** Code colors, for a theme that has its own. */
+export function getMobileThemeSyntax(
+  themeId: MobileThemeId,
+  appearance: MobileThemeAppearance,
+): ThemeSyntax | undefined {
+  const theme =
+    themeId === DEFAULT_MOBILE_THEME_ID
+      ? APP_DEFAULT_THEME
+      : BUILT_IN_THEMES.find((candidate) => candidate.id === themeId);
+  return theme?.syntax?.[appearance];
 }
 
 /** Grouped rows in the first color that stands out from the page; an imported theme can repeat it. */
@@ -832,16 +847,19 @@ export function getMobileThemeVariables(
       : getCustomMobileThemeVariables(custom, appearance);
   }
   const colors = getMobileThemeColors(themeId, appearance);
+  const isT3Chat = themeId === "t3-chat";
+  const usesT3ChatDarkPalette =
+    appearance === "dark" && (isT3Chat || themeId === PIXEL_BRITE_THEME.id);
   const groupedCard =
     themeId === DEFAULT_MOBILE_THEME_ID
       ? appearance === "light"
         ? colors.toolbarControlHover
         : colors.sidebarRowActive
-      : themeId === "t3-chat"
-        ? appearance === "light"
+      : usesT3ChatDarkPalette
+        ? colors.surface
+        : isT3Chat
           ? colors.toolbarControl
-          : colors.surface
-        : colors.muted;
+          : colors.muted;
   const mobileColors =
     themeId === DEFAULT_MOBILE_THEME_ID
       ? {
@@ -855,16 +873,25 @@ export function getMobileThemeVariables(
           ),
         }
       : colors;
-  return createMobileThemeVariables(
+  const baseVariables = createMobileThemeVariables(
     mobileColors,
     appearance,
     groupedCard,
-    themeId === "t3-chat" && appearance === "dark"
+    usesT3ChatDarkPalette
       ? [colors.messageActionForeground, colors.messageAction]
-      : themeId !== DEFAULT_MOBILE_THEME_ID && themeId !== "t3-chat"
+      : themeId !== DEFAULT_MOBILE_THEME_ID && !isT3Chat
         ? [colors.messageAction, colors.messageActionForeground]
         : undefined,
   );
+
+  // An iPhone's switch has a white thumb, which doesn't show on ink that is cream.
+  return themeId === DEFAULT_MOBILE_THEME_ID
+    ? {
+        ...baseVariables,
+        "--color-switch-active-track": getAppThemeColors("light").update,
+        "--color-switch-active-thumb": "#ffffff",
+      }
+    : baseVariables;
 }
 
 export function getMobileThemePreviewColors(

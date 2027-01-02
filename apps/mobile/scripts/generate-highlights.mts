@@ -2,7 +2,7 @@
 
 // Hermes has no WebAssembly, so wasm2c supplies C for T3Highlights.
 // Token and language IDs are an ABI; generate native code and JS tables from the same version.
-// After bumping @pierre/highlights:
+// After bumping @pierre/highlights, or with --themes and no wasm2c after changing a theme's code:
 // WASM2C=/path/to/wabt-1.0.42/bin/wasm2c vp run --filter @t3tools/mobile generate:highlights
 
 import * as NodeChildProcess from "node:child_process";
@@ -12,6 +12,12 @@ import * as NodeModule from "node:module";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
+import {
+  BUILT_IN_THEMES,
+  MOBILE_DEFAULT_THEME_ID,
+  APP_DEFAULT_THEME,
+  type ThemeSyntax,
+} from "@t3tools/shared/themePalettes";
 
 const WASM2C_VERSION = "1.0.42";
 const THEMES = { light: "pierre-light", dark: "pierre-dark" } as const;
@@ -64,11 +70,7 @@ export async function computeHighlightsData() {
   );
 
   const themeStyles: Record<string, Array<readonly [string, number]>> = {};
-  for (const [scheme, name] of Object.entries(THEMES)) {
-    const { default: theme } = await importDist<{ default: unknown }>(
-      source.root,
-      `themes/${name}.js`,
-    );
+  const addStyles = (scheme: string, name: string, theme: unknown) => {
     const { fg, styles } = prepareTheme(theme);
     // Mirrors `lineRecordsToTokens`: unstyled tokens take the theme foreground.
     themeStyles[scheme] = styles.map((style, tokenId) => {
@@ -79,6 +81,27 @@ export async function computeHighlightsData() {
       const fontStyle = (style?.italic === true ? 1 : 0) | ((style?.weight ?? 0) >= 600 ? 2 : 0);
       return [color, fontStyle] as const;
     });
+  };
+  for (const [appearance, name] of [
+    ["light", THEMES.light],
+    ["dark", THEMES.dark],
+  ] as const) {
+    const { default: base } = await importDist<{ default: { readonly style: object } }>(
+      source.root,
+      `themes/${name}.js`,
+    );
+    addStyles(appearance, name, base);
+    for (const theme of [
+      { ...APP_DEFAULT_THEME, id: MOBILE_DEFAULT_THEME_ID },
+      ...BUILT_IN_THEMES.filter((theme) => theme !== APP_DEFAULT_THEME),
+    ]) {
+      const syntax: ThemeSyntax | undefined = theme.syntax?.[appearance];
+      if (!syntax) continue;
+      const scheme = `${theme.id}-${appearance}`;
+      // As resolveDiffThemeName does on web.
+      const style = { ...base.style, "editor.foreground": syntax.foreground?.color, syntax };
+      addStyles(scheme, scheme, { ...base, name: scheme, style });
+    }
   }
 
   return { source, languageIds, themeStyles };
@@ -91,7 +114,11 @@ function renderHighlightsData(data: Awaited<ReturnType<typeof computeHighlightsD
     `export const HIGHLIGHTS_LANGUAGE_IDS: Readonly<Record<string, number>> = ${JSON.stringify(data.languageIds)};`,
     "",
     "/** `[color, fontStyle]` by token ID. fontStyle bits: italic 1, bold 2. */",
-    `export const HIGHLIGHTS_THEME_STYLES: Readonly<Record<"light" | "dark", ReadonlyArray<readonly [string, number]>>> = ${JSON.stringify(data.themeStyles)};`,
+    `export const HIGHLIGHTS_THEME_STYLES: Readonly<Record<${Object.keys(data.themeStyles)
+      .map((scheme) => JSON.stringify(scheme))
+      .join(
+        " | ",
+      )}, ReadonlyArray<readonly [string, number]>>> = ${JSON.stringify(data.themeStyles)};`,
     "",
   ].join("\n");
 }
@@ -180,10 +207,14 @@ async function generate() {
   }
 
   NodeFS.writeFileSync(NodePath.join(moduleRoot, "cpp/generated/id_ranges.inc"), renderIdRanges());
+  await generateData();
+}
+
+async function generateData() {
   NodeFS.writeFileSync(generatedDataPath, renderHighlightsData(await computeHighlightsData()));
   NodeChildProcess.execFileSync("vp", ["fmt", generatedDataPath], { stdio: "inherit" });
 }
 
 if (import.meta.main) {
-  await generate();
+  await (process.argv.includes("--themes") ? generateData() : generate());
 }

@@ -1,17 +1,23 @@
 import { describe, expect, it, vi } from "vite-plus/test";
+import {
+  APP_DEFAULT_THEME,
+  EMBER_THEME,
+  getAppThemeColors,
+  GROVE_THEME,
+  IRIS_THEME,
+  OCEAN_THEME,
+  PIXEL_BRITE_THEME,
+  T3_CHAT_THEME,
+} from "@t3tools/shared/themePalettes";
 
 import indexHtml from "../index.html?raw";
+import { renderBootThemes } from "../vite/bootThemes";
 import {
   CUSTOM_THEMES_STORAGE_KEY,
   getThemeColorsForMode,
   invalidateCustomThemes,
   isKnownThemePreference,
   resolveThemeAppearance,
-  T3_CHAT_THEME,
-  EMBER_THEME,
-  GROVE_THEME,
-  IRIS_THEME,
-  OCEAN_THEME,
   THEME_APPEARANCE_MODE_STORAGE_KEY,
   THEME_FOLLOW_SYSTEM_STORAGE_KEY,
   toCanonicalThemeColor,
@@ -20,7 +26,7 @@ import {
 const THEME_STORAGE_KEY = "t3code:theme";
 
 const bootScript = (() => {
-  const match = indexHtml.match(/<script>([\s\S]*?)<\/script>/);
+  const match = renderBootThemes(indexHtml).match(/<script>([\s\S]*?)<\/script>/);
   if (!match?.[1]) throw new Error("Could not find the inline boot script in index.html");
   return match[1];
 })();
@@ -151,14 +157,19 @@ describe("index.html boot script", () => {
   }> = [
     { name: "no stored preference on a dark OS", storage: {}, prefersDark: true },
     {
-      name: "T3 Chat follows a dark OS",
-      storage: { [THEME_STORAGE_KEY]: "t3-chat", [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "true" },
+      name: "a saved T3 Chat dark theme stays dark on a light OS",
+      storage: { [THEME_STORAGE_KEY]: "t3-chat-dark" },
+      prefersDark: false,
+    },
+    {
+      name: "Grove follows a dark OS",
+      storage: { [THEME_STORAGE_KEY]: "grove", [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "true" },
       prefersDark: true,
     },
     {
-      name: "an explicit global dark mode applies to T3 Chat",
+      name: "an explicit global dark mode applies to Grove",
       storage: {
-        [THEME_STORAGE_KEY]: "t3-chat",
+        [THEME_STORAGE_KEY]: "grove",
         [THEME_APPEARANCE_MODE_STORAGE_KEY]: "dark",
         [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "false",
       },
@@ -199,9 +210,16 @@ describe("index.html boot script", () => {
     expect(boot.isDark).toBe(runtimeResolvedAppearance(storage, prefersDark) === "dark");
   });
 
-  it("keeps every built-in boot splash in sync with the real palettes", () => {
-    for (const theme of [T3_CHAT_THEME, GROVE_THEME, OCEAN_THEME, EMBER_THEME, IRIS_THEME]) {
-      expect(theme.appearance).toBe("light");
+  it("paints the chosen built-in before the app mounts", () => {
+    for (const theme of [
+      APP_DEFAULT_THEME,
+      PIXEL_BRITE_THEME,
+      T3_CHAT_THEME,
+      GROVE_THEME,
+      OCEAN_THEME,
+      EMBER_THEME,
+      IRIS_THEME,
+    ]) {
       for (const mode of ["light", "dark"] as const) {
         const colors = getThemeColorsForMode(theme, mode);
         expect(colors).not.toBeNull();
@@ -221,5 +239,11 @@ describe("index.html boot script", () => {
         expect(boot.metaContent).toBe(colors!.chrome);
       }
     }
+  });
+
+  it("uses the default colors when an older install follows system appearance", () => {
+    const boot = runBootScript({ storage: { [THEME_STORAGE_KEY]: "system" }, prefersDark: true });
+    expect(boot.backgroundColor).toBe(getAppThemeColors("dark").chrome);
+    expect(boot.bootVariables["--boot-background"]).toBe(getAppThemeColors("dark").canvas);
   });
 });

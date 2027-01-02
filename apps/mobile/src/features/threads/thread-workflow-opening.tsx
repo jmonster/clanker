@@ -18,7 +18,7 @@ import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { environmentThreadDetails } from "../../state/threads";
-import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import { useHighlightScheme } from "../../lib/useHighlightScheme";
 import { useMarkdownCodeHighlight } from "./markdownCodeHighlightState";
 import { SubagentRow } from "./SubagentRow";
 import { WorkLogBlock } from "./work-log-layout";
@@ -168,12 +168,12 @@ export function ThreadWorkflowOpening(props: {
 function WorkflowScript(props: { readonly script: string }) {
   const gt = useGT();
   const [expanded, setExpanded] = useState(false);
-  const { themeAppearance } = useAppearancePreferences();
+  const theme = useHighlightScheme();
   const script = props.script.trimEnd();
   const lines = useMarkdownCodeHighlight({
     code: script,
     language: "javascript",
-    theme: themeAppearance,
+    theme,
     enabled: true,
   });
   const lineCount = script.split("\n").length;

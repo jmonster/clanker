@@ -281,6 +281,7 @@ import { resolveNativeMarkdownTypography } from "../../lib/appearancePreferences
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { resolveHighlightLanguage } from "../../lib/highlightLanguage";
 import { highlightCode, withTokenStarts } from "../../lib/highlights";
+import { useHighlightScheme } from "../../lib/useHighlightScheme";
 import { PierreEntryIcon } from "../../components/PierreEntryIcon";
 import {
   normalizeNativeMarkdownUrl,
@@ -3254,13 +3255,11 @@ type UserMessageContentProps = {
 };
 
 function FileQuotePreview({ record }: { readonly record: ReviewCommentContextRecord }) {
-  const { themeAppearance } = useAppearancePreferences();
+  const scheme = useHighlightScheme();
   const { lines, code } = fileQuotePreview(record);
   const language = resolveHighlightLanguage({ path: record.filePath });
   const tokens =
-    code && language !== "text"
-      ? withTokenStarts(highlightCode(code, language, themeAppearance))
-      : null;
+    code && language !== "text" ? withTokenStarts(highlightCode(code, language, scheme)) : null;
   return (
     <View className="flex-row gap-3">
       <Text className="text-right font-mono text-xs text-user-bubble-foreground/55">

@@ -1,4 +1,5 @@
 import { useAuth } from "@clerk/expo";
+import { getAppThemeColors } from "@t3tools/shared/themePalettes";
 import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -20,20 +21,19 @@ import { rootNavigationRef, whenRootNavigationReady } from "../../lib/rootNaviga
 import { environmentCatalog } from "../../connection/catalog";
 import { accountSheetPresentedAtom, openAccount } from "../layout/account-presentation";
 
-// Backgrounds match the native splash and the edges of the welcome artwork.
 const palettes = {
   dark: {
-    background: "#000000",
-    foreground: "#ffffff",
-    muted: "#aaa9b2",
-    underline: "#626168",
+    background: getAppThemeColors("dark").canvas,
+    foreground: getAppThemeColors("dark").text,
+    muted: getAppThemeColors("dark").textMuted,
+    underline: getAppThemeColors("dark").input,
     statusBar: "light-content",
   },
   light: {
-    background: "#ffffff",
-    foreground: "#000000",
-    muted: "#6c6b74",
-    underline: "#b4b3ba",
+    background: getAppThemeColors("light").canvas,
+    foreground: getAppThemeColors("light").text,
+    muted: getAppThemeColors("light").textMuted,
+    underline: getAppThemeColors("light").input,
     statusBar: "dark-content",
   },
 } as const;

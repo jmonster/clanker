@@ -23,11 +23,6 @@ import {
   type ThemeAppearance,
   type ThemeDefinition,
   type ThemeHalves,
-  T3_CHAT_THEME,
-  EMBER_THEME,
-  GROVE_THEME,
-  IRIS_THEME,
-  OCEAN_THEME,
 } from "../../themePalette";
 import {
   AlertDialog,
@@ -46,6 +41,8 @@ import { useSearchableSetting } from "./settingsSearch";
 import { useThemeEditorStore } from "./themeEditorStore";
 import {
   STANDARD_THEME_CARDS,
+  themeCardId,
+  THEME_PICKER_CARDS,
   getThemeCardDefinition,
   previewColorsOf,
   ThemePreviewCircles,
@@ -55,14 +52,6 @@ import {
 } from "./ThemePreviewCircles";
 import { ThemeWireframe } from "./ThemeWireframe";
 import { T, useGT, plural, part } from "gt-react";
-
-const MAINTAINER_THEMES: ReadonlyArray<ThemeDefinition> = [
-  T3_CHAT_THEME,
-  GROVE_THEME,
-  OCEAN_THEME,
-  EMBER_THEME,
-  IRIS_THEME,
-];
 
 function collectionVariantLabels(themes: ReadonlyArray<ThemeDefinition>): ReadonlyArray<string> {
   if (themes.length === 0) return [];
@@ -647,9 +636,9 @@ export function ThemeLibrary({
     setIsThemeRemovalOpen(false);
   };
 
-  const baseCardId = getThemeDefinition(theme)?.id ?? null;
-  const lightOwner = themeHalves?.light ?? baseCardId;
-  const darkOwner = themeHalves?.dark ?? baseCardId;
+  const baseCardId = themeCardId(getThemeDefinition(theme)?.id ?? null);
+  const lightOwner = themeCardId(themeHalves?.light ?? baseCardId);
+  const darkOwner = themeCardId(themeHalves?.dark ?? baseCardId);
 
   const assignHalf = (appearance: ThemeAppearance, cardId: string | null) => {
     const otherAppearance = appearance === "light" ? "dark" : "light";
@@ -776,45 +765,24 @@ export function ThemeLibrary({
       className="grid w-full gap-2"
       style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 16rem), 1fr))" }}
     >
-      {STANDARD_THEME_CARDS.map((standardTheme) => (
+      {THEME_PICKER_CARDS.map((card) => (
         <ThemeLibraryCard
-          activeModes={pickedModesFor(null)}
+          activeModes={pickedModesFor(card.id)}
           isActive={false}
-          key={standardTheme.id}
+          key={card.id ?? "default"}
           onDuplicate={() =>
             openThemeEditor({
               editingThemeId: null,
-              seedThemeId: null,
-              seedName: gt`${{ label: standardTheme.label }} copy`,
+              seedThemeId: card.id,
+              seedName: gt`${{ label: card.label }} copy`,
               initialAppearance,
             })
           }
-          onUse={() => persistTheme(appearanceMode === "system" ? "system" : appearanceMode)}
-          onUseMode={handlePairPick(null)}
-          theme={standardTheme}
+          onUse={() => persistTheme(card.id ?? appearanceMode)}
+          onUseMode={handlePairPick(card.id)}
+          theme={{ ...card, id: card.id ?? "default" }}
         />
       ))}
-      {MAINTAINER_THEMES.map((maintainerTheme) => {
-        const card = getThemeCardDefinition(maintainerTheme);
-        return (
-          <ThemeLibraryCard
-            activeModes={pickedModesFor(maintainerTheme.id)}
-            isActive={false}
-            key={maintainerTheme.id}
-            onDuplicate={() =>
-              openThemeEditor({
-                editingThemeId: null,
-                seedThemeId: maintainerTheme.id,
-                seedName: gt`${{ label: maintainerTheme.label }} copy`,
-                initialAppearance,
-              })
-            }
-            onUse={() => persistTheme(maintainerTheme.id)}
-            onUseMode={handlePairPick(maintainerTheme.id)}
-            theme={card}
-          />
-        );
-      })}
       {environmentThemes
         .filter(
           // Saved themes win id resolution; show only their card to avoid duplicate keys.

@@ -1,4 +1,4 @@
-import type { ThemeAppearance } from "./themePalettes.js";
+import { getAppThemeColors, type ThemeAppearance } from "./themePalettes.ts";
 
 export type ThemePreviewColors = Readonly<{
   canvas: string;
@@ -6,18 +6,15 @@ export type ThemePreviewColors = Readonly<{
   messageAction: string;
 }>;
 
+function defaultPreviewColors(appearance: ThemeAppearance): ThemePreviewColors {
+  const { canvas, accent, messageAction } = getAppThemeColors(appearance);
+  return { canvas, accent, messageAction };
+}
+
 export const STANDARD_THEME_PREVIEW_COLORS: Readonly<Record<ThemeAppearance, ThemePreviewColors>> =
   {
-    light: {
-      canvas: "#fcfcfc",
-      accent: "#f4f4f5",
-      messageAction: "#4f46e5",
-    },
-    dark: {
-      canvas: "#0a0a0a",
-      accent: "#1c1c1f",
-      messageAction: "#8b9cff",
-    },
+    light: defaultPreviewColors("light"),
+    dark: defaultPreviewColors("dark"),
   };
 
 export type ThemePreviewRenderSpec = Readonly<{

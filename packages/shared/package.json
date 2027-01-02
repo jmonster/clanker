@@ -35,6 +35,8 @@
     "./mobileSourceMaps": "./src/mobileSourceMaps.ts",
     "./model": "./src/model.ts",
     "./advertisedEndpoint": "./src/advertisedEndpoint.ts",
+    "./clankerCatalog": "./src/clankerCatalog.ts",
+    "./clankerName": "./src/clankerName.ts",
     "./agentAwareness": "./src/agentAwareness.ts",
     "./git": "./src/git.ts",
     "./sourceControl": "./src/sourceControl.ts",

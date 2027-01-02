@@ -1,5 +1,7 @@
 import type { ExpoConfig } from "expo/config";
 
+import { clankerNames } from "../../packages/shared/src/clankerName.ts";
+import { getAppThemeColors } from "../../packages/shared/src/themePalettes.ts";
 import { BRAND_ASSET_PATHS } from "../../scripts/lib/brand-assets.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
 
@@ -436,9 +438,9 @@ const config: ExpoConfig = {
     [
       "expo-splash-screen",
       {
-        backgroundColor: "#ffffff",
+        backgroundColor: getAppThemeColors("light").canvas,
         dark: {
-          backgroundColor: "#0a0a0a",
+          backgroundColor: getAppThemeColors("dark").canvas,
         },
         // The welcome animation starts from this exact frame (WelcomeIntro). The legacy
         // full-screen mode is the only way to fit it to the screen width.
@@ -448,7 +450,7 @@ const config: ExpoConfig = {
           enableFullScreenImage_legacy: true,
           dark: {
             image: "./assets/splash/welcome-dark.png",
-            backgroundColor: "#000000",
+            backgroundColor: getAppThemeColors("dark").canvas,
           },
         },
       },
@@ -529,4 +531,4 @@ const config: ExpoConfig = {
   },
 };
 
-export default config;
+export default clankerNames(config);
