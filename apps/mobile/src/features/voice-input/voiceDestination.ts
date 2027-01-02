@@ -7,6 +7,7 @@ import type { VoiceTranscriptionDestination } from "@t3tools/contracts/settings"
 import {
   type CloudSpeechModelId,
   type CloudSpeechProvider,
+  type EnvironmentSpeechStatus,
   DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
 } from "@t3tools/contracts/speech";
 import {
@@ -16,8 +17,11 @@ import {
   requireCloudSpeechKey,
   transcribeCloudPcm,
   getEnvironmentSpeechStatus,
+  getEnvironmentSpeechStreamUrl,
+  openSpeechStream,
   prewarmEnvironmentSpeech,
   transcribeEnvironmentPcm,
+  throwIfVoiceTranscriptionAborted,
   VoiceTranscriptionError,
   voiceDestinationDisconnected,
 } from "@t3tools/client-runtime/voice-input";
@@ -40,6 +44,7 @@ import { environmentPresentations } from "../../state/presentation";
 import { environmentSession, sessionHasScope } from "../../state/session";
 import { connectionAtomRuntime } from "../../connection/runtime";
 import { uuidv4 } from "../../lib/uuid";
+import { listenToRecording } from "../../native/liveVoiceAudio";
 import { createEnvironmentTranscriber } from "./environmentTranscriber";
 import { readVoiceGrant, writeVoiceGrant, type VoiceGrant } from "./voiceGrantStorage";
 
@@ -50,6 +55,14 @@ export const voiceGrantAtom = Atom.make((get) => {
   if (chosen !== undefined) return chosen;
   return AsyncResult.getOrElse(get(storedGrant), () => null);
 });
+
+// A phone that lost its connection should upload the recording instead of waiting on the stream.
+const STREAM_RESPONSE_TIMEOUT_MS = 10_000;
+
+// The environment accepts a stream pass for five minutes.
+const STREAM_ACCESS_MS = 4 * 60_000;
+const STREAM_ACCESS_RENEWAL_MS = 90_000;
+export const VOICE_PREWARM_INTERVAL_MS = 60_000;
 
 let choiceRevision = 0;
 
@@ -163,13 +176,70 @@ export const voicePrewarmConnectionAtom = Atom.make((get) => {
     : null;
 });
 
-/** Loads the granted environment's model while a composer's mic is on screen. */
-export function prewarmVoiceDestination(prepared: PreparedConnection, canStart: () => boolean) {
-  prewarmEnvironmentSpeech(
-    prepared,
-    (effect) => runSpeech(effect),
-    () => canStart() && appAtomRegistry.get(voicePrewarmConnectionAtom) === prepared,
+type StreamAccess = {
+  readonly expiresAt: number;
+  readonly status: Promise<EnvironmentSpeechStatus>;
+  /** Null when the environment only takes finished recordings. */
+  readonly url: Promise<string | null>;
+};
+const streamAccesses = new WeakMap<PreparedConnection, StreamAccess>();
+
+/** What a recording needs before it can stream, kept so that starting one asks for nothing. */
+function streamAccess(
+  prepared: PreparedConnection,
+  canSend: () => boolean,
+  validForMs = 0,
+): StreamAccess {
+  const held = streamAccesses.get(prepared);
+  if (held && held.expiresAt - Date.now() > validForMs) return held;
+  const status = runSpeech(getEnvironmentSpeechStatus(prepared), undefined, canSend);
+  const url = status.then((current) =>
+    listenToRecording &&
+    current.supported &&
+    current.state !== "missing-model" &&
+    current.supportsStreamPcm16 &&
+    (current.supportsStreaming || current.supportsBufferedStreaming)
+      ? runSpeech(getEnvironmentSpeechStreamUrl(prepared), undefined, canSend)
+      : null,
   );
+  const access = { expiresAt: Date.now() + STREAM_ACCESS_MS, status, url };
+  streamAccesses.set(prepared, access);
+  const forget = () => {
+    if (streamAccesses.get(prepared) === access) streamAccesses.delete(prepared);
+  };
+  // Only a pass is worth keeping. Anything else may have changed by the next recording.
+  void url.then((value) => {
+    if (value === null) forget();
+  }, forget);
+  return access;
+}
+
+/** Stops waiting when the recording is cancelled; the shared request carries on. */
+async function untilAborted<T>(request: Promise<T>, signal: AbortSignal): Promise<T> {
+  const aborted = Promise.withResolvers<void>();
+  const abort = () => aborted.resolve();
+  signal.addEventListener("abort", abort, { once: true });
+  try {
+    throwIfVoiceTranscriptionAborted(signal);
+    await Promise.race([request, aborted.promise]);
+    throwIfVoiceTranscriptionAborted(signal);
+    return await request;
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
+}
+
+/** Readies the granted environment's model and stream while a composer's mic is on screen. */
+export function prewarmVoiceDestination(prepared: PreparedConnection, canStart: () => boolean) {
+  const canSend = () => canStart() && appAtomRegistry.get(voicePrewarmConnectionAtom) === prepared;
+  prewarmEnvironmentSpeech(prepared, (effect) => runSpeech(effect), canSend);
+  renewVoiceStreamAccess(prepared, canStart);
+}
+
+/** Keeps the pass fresh without touching the model, which the environment unloads when idle. */
+export function renewVoiceStreamAccess(prepared: PreparedConnection, canStart: () => boolean) {
+  const canSend = () => canStart() && appAtomRegistry.get(voicePrewarmConnectionAtom) === prepared;
+  if (canSend()) streamAccess(prepared, canSend, STREAM_ACCESS_RENEWAL_MS);
 }
 
 function environmentTranscriber(
@@ -181,14 +251,32 @@ function environmentTranscriber(
   const model = cloud?.provider === "openrouter" ? cloud.model : undefined;
   const mode = voiceM4aMode(prepared.descriptor?.capabilities);
   const useM4a = mode === "decode" || (mode === "passthrough" && provider !== undefined);
+  let access: StreamAccess | undefined;
   return createEnvironmentTranscriber({
     canSend,
+    listen: listenToRecording,
+    openStream: async ({ signal, onText }) => {
+      const url = access ? await untilAborted(access.url, signal) : null;
+      if (url === null) return null;
+      return openSpeechStream({
+        url,
+        options: DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+        audioEncoding: "pcm16",
+        signal,
+        canSend,
+        onText: ({ committed, tentative }) => onText(committed + tentative),
+        // `finish` rejects with the same failure once the recording stops.
+        onError: () => streamAccesses.delete(prepared),
+        responseTimeoutMs: STREAM_RESPONSE_TIMEOUT_MS,
+      });
+    },
     prepare: async (signal) => {
       if (provider) {
         await runSpeech(requireCloudSpeechKey(prepared, provider), signal, canSend);
         return "auto";
       }
-      const status = await runSpeech(getEnvironmentSpeechStatus(prepared), signal, canSend);
+      access = streamAccess(prepared, canSend);
+      const status = await untilAborted(access.status, signal);
       if (!status.supported)
         throw new VoiceTranscriptionError({ code: "unavailable", message: status.reason });
       if (status.state === "missing-model")

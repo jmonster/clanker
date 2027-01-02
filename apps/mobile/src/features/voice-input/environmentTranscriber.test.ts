@@ -76,3 +76,37 @@ it("uploads an odd-length M4A intact and rechecks the grant after reading it", a
   expect(upload).toHaveBeenCalledTimes(1);
   expect(decode).not.toHaveBeenCalled();
 });
+
+it("connects before recording starts and uploads the recording if the stream fails", async () => {
+  let deliver!: (pcm16: Uint8Array, isLast: boolean) => void;
+  const fed: Uint8Array[] = [];
+  const finish = vi.fn(async () => "streamed");
+  const openStream = vi.fn(async () => ({ feed: (pcm: Uint8Array) => void fed.push(pcm), finish }));
+  const upload = vi.fn(async () => "uploaded");
+  const transcriber = createEnvironmentTranscriber({
+    canSend: () => true,
+    prepare: async () => "en",
+    decode: async () => new Uint8Array([0, 0]),
+    upload,
+    listen: (_uri, onAudio) => {
+      deliver = onAudio;
+      return { remove: () => {} };
+    },
+    openStream,
+  });
+  const options = { signal: new AbortController().signal };
+  const record = async () => {
+    const recording = await transcriber.prepare(options);
+    await vi.waitFor(() => expect(openStream).toHaveBeenCalledOnce());
+    const live = recording.start!("file:///voice.wav", options);
+    deliver(new Uint8Array([1, 0]), false);
+    deliver(new Uint8Array(), true);
+    return (await live) ?? recording.transcribe("file:///voice.wav", options);
+  };
+  await expect(record()).resolves.toBe("streamed");
+  expect(fed).toEqual([new Uint8Array([1, 0])]);
+  expect(upload).not.toHaveBeenCalled();
+  openStream.mockClear();
+  finish.mockRejectedValueOnce(new Error("connection lost"));
+  await expect(record()).resolves.toBe("uploaded");
+});

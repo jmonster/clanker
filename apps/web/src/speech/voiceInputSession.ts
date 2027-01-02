@@ -64,11 +64,10 @@ export type VoiceRecordingContext = {
   readonly clientSettings: ClientSettings;
   readonly cleanup: boolean;
   readonly cleanupPrepared: PreparedConnection | null;
-  /** False when the editor shows no live transcript, so the stream skips partial text. */
-  readonly partialText: boolean;
 };
 
 export type VoiceInputTarget = {
+  readonly liveText: "draft" | "preview" | "none";
   readonly attachRecording?:
     | ((wav: Uint8Array<ArrayBuffer>, addition: AttachmentAddition) => Promise<void>)
     | null;
@@ -172,7 +171,7 @@ export class VoiceInputSession {
       getStreamingEnabled: () =>
         this.target?.readContext().clientSettings.speechStreaming ??
         DEFAULT_CLIENT_SETTINGS.speechStreaming,
-      getPartialText: () => this.target?.readContext().partialText ?? true,
+      getPartialText: () => this.target?.liveText !== "none",
       getTranscriptionOptions: (): SpeechTranscriptionOptions => {
         const context = this.target?.readContext();
         if (!context) throw translatableError(msg("Voice input has no draft to record into."));
@@ -224,7 +223,12 @@ export class VoiceInputSession {
           cloudProvider: key.cloudProvider,
           cloudModel: key.cloudModel,
           onText: (preview) => {
-            if (!this.disposed) this.publishActivity({ ...this.activity, preview });
+            if (this.disposed) return;
+            if (this.target?.liveText === "draft") {
+              this.controller.showLiveTranscript(preview.committed + preview.tentative);
+            } else if (this.target?.liveText === "preview") {
+              this.publishActivity({ ...this.activity, preview });
+            }
           },
         })
       : createAppleSpeechVoiceInputPlatform(platformInput);

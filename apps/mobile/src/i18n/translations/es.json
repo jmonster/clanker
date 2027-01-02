@@ -8575,5 +8575,7 @@
   "090873a9148d7a14": "Usa 48 caracteres o menos.",
   "e16b34af251301d1": "Otro tema ya tiene este nombre.",
   "b1735c6043d3add0": ["Introduce un color como ", ["example"], "."],
-  "3bc863e1b606f92e": "Pegar JSON"
+  "3bc863e1b606f92e": "Pegar JSON",
+  "876f52b4fc6c7c64": "Toca para dictar",
+  "08e37e014d92d67a": "Toca el campo del mensaje para dictar o mantenlo pulsado para seleccionar todo. Para escribir, toca el botón del teclado."
 }

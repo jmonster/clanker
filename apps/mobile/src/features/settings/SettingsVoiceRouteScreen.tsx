@@ -297,6 +297,17 @@ export function SettingsVoiceRouteScreen() {
             disabled={!AsyncResult.isSuccess(preferences) || preferences.waiting}
             onValueChange={(dictationEnabled) => void savePreferences({ dictationEnabled })}
           />
+          <SettingsSwitchRow
+            label={gt`Tap to dictate`}
+            subtitle={gt`Tap the message field to dictate or hold it to select all. Tap the keyboard button to type.`}
+            value={AsyncResult.isSuccess(preferences) && preferences.value.tapToDictate === true}
+            disabled={
+              !AsyncResult.isSuccess(preferences) ||
+              preferences.waiting ||
+              preferences.value.dictationEnabled === false
+            }
+            onValueChange={(tapToDictate) => void savePreferences({ tapToDictate })}
+          />
         </SettingsSection>
         <SettingsSection title={gt`Transcribe on`}>
           <ListChoiceRow

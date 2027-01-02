@@ -9,7 +9,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { skillReloadRefresh } from "@t3tools/client-runtime/providerSkills";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { saveMobilePreferences } from "../../state/preferences";
+import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useAtomValue } from "@effect/atom-react";
 import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
 import { pastedTextDisposition, replaceTextSelection } from "@t3tools/client-runtime/text-paste";
@@ -30,6 +30,7 @@ import {
 } from "@t3tools/shared/usageLimits";
 import { isForkComposerCommand } from "@t3tools/shared/composerTrigger";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
+import { shouldDictateOnTap } from "@t3tools/client-runtime/voice-input";
 import { StackActions, useFocusEffect, useNavigation } from "@react-navigation/native";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import type { ComponentProps, ReactNode } from "react";
@@ -42,7 +43,7 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { Keyboard, Platform, View } from "react-native";
+import { Keyboard, Platform, Pressable, StyleSheet, View } from "react-native";
 import { composerImageGallery } from "../../lib/composerImageGallery";
 import { filePreviewGallery } from "../../lib/filePreviewGallery";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
@@ -546,6 +547,10 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     props.selectedThread.projectId,
   );
   const rawAudioEnabled = useAtomValue(rawAudioChoiceAtom);
+  const tapToDictate = useAtomValue(
+    mobilePreferencesAtom,
+    (prefs) => AsyncResult.isSuccess(prefs) && prefs.value.tapToDictate === true,
+  );
   const showingAudioHint = useRef(false);
   const closeInspectorSheet = use(InspectorSheetContext);
   const savePreferences = useAtomCommand(saveMobilePreferences);
@@ -635,6 +640,14 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     );
   };
   const isEditorLocked = composerLocked || voiceInput.freezesEditor;
+  const dictateOnTap = !isEditorLocked && shouldDictateOnTap(tapToDictate, isFocused, voiceInput);
+  const selectDraft = () => {
+    inputRef.current?.focus();
+    const text = getComposerDraftSnapshot(composerDraftKey).text;
+    const range = { start: 0, end: text.length };
+    rememberComposerDraftSelection(composerDraftKey, text, range);
+    inputRef.current?.setSelection(range);
+  };
   const isSubmissionLocked = composerLocked || voiceInput.blocksSubmission;
   const voicePresentation = resolveVoiceComposerPresentation(
     voiceInput.state,
@@ -1336,6 +1349,23 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     color: foregroundColor,
                   }}
                 />
+                {dictateOnTap ? (
+                  <Pressable
+                    style={StyleSheet.absoluteFill}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      acceptsAudio && rawAudioEnabled ? gt`Raw audio` : gt`Start dictation`
+                    }
+                    accessibilityActions={
+                      draftMessage ? [{ name: "selectAll", label: gt`Select all` }] : undefined
+                    }
+                    onAccessibilityAction={({ nativeEvent }) => {
+                      if (nativeEvent.actionName === "selectAll") selectDraft();
+                    }}
+                    onLongPress={selectDraft}
+                    onPress={voiceInput.start}
+                  />
+                ) : null}
               </Animated.View>
               {!showAttachmentStrip && stripAttachments.length > 0 ? (
                 <View className="h-[44px] shrink-0 flex-row items-center gap-1 pl-1">
@@ -1382,6 +1412,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   isAvailable={voiceInput.isAvailable}
                   disabled={isSubmissionLocked}
                   onStart={startVoiceInput}
+                  onShowKeyboard={dictateOnTap ? () => inputRef.current?.focus() : undefined}
                   onStop={voiceInput.stop}
                   onCancel={voiceInput.cancel}
                 />

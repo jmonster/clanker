@@ -82,6 +82,7 @@ import {
   type CodexArtifactTemplate,
 } from "@t3tools/shared/codexArtifactTemplates";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
+import { shouldDictateOnTap } from "@t3tools/client-runtime/voice-input";
 import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 import { trimMessageText } from "@t3tools/shared/model";
 import { msg } from "gt-i18n";
@@ -759,6 +760,7 @@ export const Composer = memo(function Composer(props: {
         : props.bottomInset + 8;
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const editor = useRef<ComposerEditorHandle | null>(null);
+  const [editorFocused, setEditorFocused] = useState(false);
   const pillRow = useRef<ViewRef | null>(null);
   const composerKey = draftKeyOf(props.threadRef);
   const queuedEdit = useQueuedRunEdit(props.run ? props.threadRef : null);
@@ -791,8 +793,13 @@ export const Composer = memo(function Composer(props: {
   const [handingOff, setHandingOff] = useState(false);
   const [sendInFlight, setSendInFlight] = useState(false);
   const sendInFlightRef = useRef(false);
-  const { followUpBehavior, composerEnterBehavior, rawAudioEnabled, dictationEnabled } =
-    useAtomValue(preferencesAtom);
+  const {
+    followUpBehavior,
+    composerEnterBehavior,
+    rawAudioEnabled,
+    dictationEnabled,
+    tapToDictate,
+  } = useAtomValue(preferencesAtom);
   // The draft's fitted text height, whether it has its own row above the controls (apps/mobile's
   // expanded editor), and the width it had inline, so a draft that fits there collapses again.
   const [textSize, setTextSize] = useState({
@@ -1143,6 +1150,9 @@ export const Composer = memo(function Composer(props: {
     },
   });
   const editable = canEdit && !dictation.sendQueued && !savingPaste;
+  const dictateOnTap = editable && shouldDictateOnTap(tapToDictate, editorFocused, dictation);
+  const voiceStartLabel =
+    acceptsAudio && rawAudioEnabled ? m(msg("Raw audio")) : m(msg("Start dictation"));
 
   const latestSkillExpand = useRef<ComposerSkillExpand>(() => {});
   const latestSkillInsert = useRef<
@@ -1926,7 +1936,15 @@ export const Composer = memo(function Composer(props: {
       {/* The expanded row spells out the model, as apps/mobile's expanded toolbar does. */}
       <ModelChip threadRef={props.threadRef} compact={!expanded} summary={summary} />
       {expanded ? <View layout={{ flex: 1 }} /> : null}
-      {dictation.isAvailable || dictating ? (
+      {dictateOnTap ? (
+        <RoundButton
+          icon="keyboard"
+          title={m(msg("Show keyboard"))}
+          onPress={() => editor.current?.focus()}
+          filled={false}
+          large={usesLargeControls}
+        />
+      ) : dictation.isAvailable || dictating ? (
         <RoundButton
           icon={phase === "recording" ? "stop.fill" : "mic"}
           title={
@@ -1934,7 +1952,7 @@ export const Composer = memo(function Composer(props: {
               ? m(msg("Preparing voice input"))
               : phase === "recording"
                 ? m(msg("Stop voice input"))
-                : m(msg("Start dictation"))
+                : voiceStartLabel
           }
           onPress={phase === "recording" ? dictation.stop : () => void startVoiceInput()}
           filled={false}
@@ -2210,9 +2228,10 @@ export const Composer = memo(function Composer(props: {
                 }
                 textPasteThresholdBytes={PASTED_TEXT_ATTACHMENT_THRESHOLD_BYTES}
                 maxInputChars={PROVIDER_SEND_TURN_MAX_INPUT_CHARS}
-                {...(props.onFocusChange === undefined
-                  ? {}
-                  : { onFocusChange: props.onFocusChange })}
+                onFocusChange={(focused) => {
+                  setEditorFocused(focused);
+                  props.onFocusChange?.(focused);
+                }}
                 onAttach={(handle) => {
                   editor.current = handle;
                   const text = draftRef.current;
@@ -2304,6 +2323,21 @@ export const Composer = memo(function Composer(props: {
                     : EDITOR_FILL_LAYOUT
                 }
               />
+              {dictateOnTap ? (
+                <Pressable
+                  layout={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+                  accessibilityTitle={voiceStartLabel}
+                  onLongPress={() => {
+                    const input = editor.current;
+                    if (!input) return;
+                    input.focus();
+                    const { text } = input.readDocument();
+                    input.setSelection(0, text.length);
+                    track(text, { start: 0, end: text.length });
+                  }}
+                  onPress={dictation.start}
+                />
+              ) : null}
             </View>
             {expanded ? null : (
               <>

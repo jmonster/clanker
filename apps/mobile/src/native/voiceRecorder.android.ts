@@ -3,6 +3,10 @@ import { createLiveVoiceRecorder } from "./voiceTranscription.android";
 
 export function createVoiceRecorder(
   options: ConstructorParameters<typeof AudioModule.AudioRecorder>[0],
+  destination: "local" | "environment",
 ) {
-  return createLiveVoiceRecorder() ?? new AudioModule.AudioRecorder(options);
+  return (
+    (destination === "local" ? createLiveVoiceRecorder() : null) ??
+    new AudioModule.AudioRecorder(options)
+  );
 }

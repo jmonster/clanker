@@ -153,17 +153,17 @@ describe("global voice input", () => {
     );
     visibleDraft = "second";
     expect(session.controller.currentState.phase).toBe("recording");
-    expect(session.getSnapshot().draftHadText).toBe(true);
+    expect(session.getSnapshot().draftHasText).toBe(true);
     expect(recorder.stop).not.toHaveBeenCalled();
     await session.controller.stop();
 
     expect(drafts.get("first")).toBe("original prompt spoken text");
-    expect(session.getSnapshot().draftHadText).toBe(true);
+    expect(session.getSnapshot().draftHasText).toBe(true);
     expect(drafts.get(visibleDraft)).toBe("other prompt");
     expect(session.controller.currentState.phase).toBe("idle");
 
     await session.start(createVoiceInputTarget("second", () => " ", vi.fn(), { start: 1, end: 1 }));
-    expect(session.getSnapshot().draftHadText).toBe(false);
+    expect(session.getSnapshot().draftHasText).toBe(false);
     session.cancel("second");
   });
 
@@ -213,7 +213,7 @@ describe("global voice input", () => {
       const rebase = commit.mock.calls[0]![2]!;
       expect(
         rebase({ ownerKey: "first", text: "typed!", selection: { start: 1, end: 6 } }),
-      ).toEqual({
+      ).toMatchObject({
         kind: "commit",
         text: "typed! spoken text",
         selection: { start: 1, end: 6 },
@@ -252,6 +252,48 @@ describe("global voice input", () => {
     expect(editor.idFor(text)).toBe(id);
     expect(editor.rebase({ ...edit, value: text + "!", dictationId: id! })).toBeUndefined();
     expect(editor.idFor(text)).toBeUndefined();
+  });
+
+  it("keeps a keystroke the editor sent before it showed the latest live words", async () => {
+    const { session, prepare } = createSession();
+    let say!: (transcript: string) => void;
+    const finished = Promise.withResolvers<string>();
+    prepare.mockResolvedValueOnce({
+      locale: "en-US",
+      start: (_uri, { onText }) => {
+        say = onText!;
+        return finished.promise;
+      },
+      transcribe: async () => "",
+    });
+    let text = "";
+    let selection = { start: 0, end: 0 };
+    const target = createVoiceInputTarget(
+      "first",
+      () => text,
+      (next, nextSelection) => {
+        text = next;
+        selection = nextSelection;
+      },
+      () => selection,
+    );
+    await session.start({ ...target, readResetGeneration: () => 4 });
+    const editor = session.dictationEditFor("first");
+    say("one");
+    const shown = editor.idFor("one")!;
+    say("one two");
+    say("one two three");
+    const merged = editor.rebase({
+      value: "one!",
+      selection: { start: 4, end: 4 },
+      dictationId: shown,
+    });
+    expect(merged?.value).toBe("one! two three");
+    text = merged!.value;
+    selection = merged!.selection;
+    finished.resolve("one two three four");
+    await session.controller.stop();
+    expect(text).toBe("one! two three four");
   });
 
   it("abandons a prepared recorder when dictation was disabled during startup", async () => {

@@ -15,6 +15,12 @@ interface AppleSpeechModule {
   isAppleSpeechAvailable?: () => boolean;
   prepareAppleSpeech: (locale: string) => Promise<string | null>;
   transcribeWithAppleSpeech: (uri: string, locale: string) => Promise<string>;
+  /** Null when the recording has no live audio. */
+  transcribeLiveWithAppleSpeech?: (uri: string, locale: string) => Promise<string | null>;
+  addListener(
+    event: "transcript",
+    listener: (event: { readonly uri: string; readonly text: string }) => void,
+  ): { remove(): void };
 }
 
 const native = requireOptionalNativeModule<AppleSpeechModule>("T3VoiceTranscription");
@@ -80,9 +86,20 @@ async function prepareVoiceTranscription(
     get locale() {
       return locale;
     },
-    start: async (_uri, { signal }) => {
-      await ready(signal);
-      return null;
+    start: async (uri, { signal, onText }) => {
+      const locale = await ready(signal);
+      if (!native.transcribeLiveWithAppleSpeech) return null;
+      const subscription = native.addListener("transcript", (event) => {
+        if (event.uri === uri) onText?.(event.text);
+      });
+      try {
+        return await native.transcribeLiveWithAppleSpeech(uri, locale);
+      } catch {
+        // The finished recording is still there for `transcribe`.
+        return null;
+      } finally {
+        subscription.remove();
+      }
     },
     transcribe: async (uri, options) =>
       transcribeVoiceRecording(native, uri, await ready(options.signal), options),

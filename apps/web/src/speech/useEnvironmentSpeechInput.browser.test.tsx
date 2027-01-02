@@ -69,6 +69,7 @@ const mocks = vi.hoisted(() => ({
   storedDraft: "" as string | null,
   renders: 0,
   onLevel: undefined as ((level: number) => void) | undefined,
+  say: undefined as ((committed: string, tentative: string) => void) | undefined,
 }));
 
 vi.mock("../components/sidebar/mainAppLocation", () => ({
@@ -228,6 +229,9 @@ function mockPlatform(
 ) {
   mocks.platforms.push(environmentId);
   mocks.onLevel = input.onLevel;
+  mocks.say = (committed, tentative) => {
+    if (input.getPartialText?.() !== false) input.onText({ committed, tentative });
+  };
   return {
     recorder: {
       uri: `blob:${environmentId}`,
@@ -306,6 +310,7 @@ function setDestination(environmentId: string | null) {
 }
 
 function Probe(props: {
+  readonly liveText?: "draft";
   readonly projectId?: string;
   readonly projectName?: string;
   readonly cleanup?: boolean;
@@ -317,6 +322,7 @@ function Probe(props: {
   readonly disabled?: boolean;
 }) {
   const value = useEnvironmentSpeechInput({
+    liveText: props.liveText ?? "preview",
     environmentId: THREAD_ENV as EnvironmentId,
     projectId: props.projectId as ProjectId | undefined,
     projectName: props.projectName,
@@ -764,6 +770,23 @@ it("keeps a raw recording when the transcription connection changes", async () =
   } finally {
     localStorage.removeItem(key);
   }
+});
+
+it("shows revisable words in an editable draft and submits only the final transcript", async () => {
+  setup({ destination: THREAD_ENV });
+  mocks.transcripts = ["Meet me at nine."];
+  await using _screen = await render(<Probe liveText="draft" persistent />);
+  await act(() => mocks.voice.start());
+  const submit = vi.fn();
+  await act(() => mocks.say!("Meet me", " at noon"));
+  expect(mocks.voice.state.phase).toBe("recording");
+  expect(mocks.committed).toHaveBeenLastCalledWith("Meet me at noon", expect.anything());
+  mocks.draft = "Meet me at noon";
+  await act(() => mocks.say!("Meet me at", " nine"));
+  expect(mocks.committed).toHaveBeenLastCalledWith("Meet me at nine", expect.anything());
+  mocks.draft = "Meet me at nine";
+  await act(() => mocks.voice.submitAfterDictation(submit));
+  await vi.waitFor(() => expect(submit).toHaveBeenCalledExactlyOnceWith("Meet me at nine."));
 });
 
 it("does not re-render the recording editor for microphone levels", async () => {

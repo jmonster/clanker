@@ -6,6 +6,9 @@ let vad;
 let session;
 let offlineSession;
 let stream;
+let previewModel;
+let previewSession;
+let previewStream;
 let audio;
 let options;
 let nativeStreaming;
@@ -15,15 +18,20 @@ let scored;
 let revision;
 let texts;
 let heardAudio;
+// Reads about half a second further ahead than the transcript, with less context to get words
+// right. It only fills in the newest words until the transcript reaches them.
+const PREVIEW_WINDOW = { kind: "parakeet_buffered", chunkMs: 160, rightMs: 160 };
 const warnVad = () =>
   console.warn(
     "Silero silence filtering unavailable; preserving raw recording and using bounded ASR chunks.",
   );
 const resetAsr = () => {
   if (stream) stream.reset();
+  if (previewStream) previewStream.reset();
   if (session) session.dispose();
+  if (previewSession) previewSession.dispose();
   if (offlineSession) offlineSession.dispose();
-  stream = session = offlineSession = undefined;
+  stream = session = previewStream = previewSession = offlineSession = undefined;
 };
 const newAudio = (filterSilence) =>
   createSpeechAudio({
@@ -37,6 +45,10 @@ const openAsr = async () => {
   if (nativeStreaming) {
     session = model.createSession(threads);
     stream = await session.stream(lowLatency ? { ...options, family: lowLatency } : options);
+    if (previewModel) {
+      previewSession = previewModel.createSession(threads);
+      previewStream = await previewSession.stream({ ...options, family: PREVIEW_WINDOW });
+    }
   }
 };
 const disposeVad = () => {
@@ -102,9 +114,22 @@ const decode = async (final) => {
     heardAudio = true;
     if (nativeStreaming) {
       const update = await stream.feed(pcm);
-      if (update.committedChanged || update.tentativeChanged) {
-        const text = stream.text;
-        preview = { committed: text.committed, tentative: text.tentative };
+      const early = previewStream && !final ? await previewStream.feed(pcm) : undefined;
+      if (
+        update.committedChanged ||
+        update.tentativeChanged ||
+        early?.committedChanged ||
+        early?.tentativeChanged
+      ) {
+        const { committed, tentative } = stream.text;
+        preview = { committed, tentative };
+        if (previewStream) {
+          const ahead = previewStream.text;
+          preview.tentative += transcriptAfter(
+            committed + tentative,
+            ahead.committed + ahead.tentative,
+          );
+        }
       }
     } else {
       await transcribe(pcm);
@@ -178,6 +203,14 @@ process.on("message", async (message) => {
         model.capabilities.supportsStreaming &&
         model.accepts?.(buffered)
           ? buffered
+          : undefined;
+      // The engine allows one stream per loaded model, so the preview needs its own.
+      previewModel =
+        lowLatency && model.accepts(PREVIEW_WINDOW)
+          ? await TranscribeModel.load(
+              message.path,
+              device ? { device } : { backend: message.acceleration },
+            ).catch(() => undefined)
           : undefined;
       // Loading Silero with the model keeps the first recording from waiting on it.
       if (message.vadPath) await loadVad(message.vadPath).catch(disposeVad);

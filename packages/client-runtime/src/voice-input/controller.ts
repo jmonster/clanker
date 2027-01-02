@@ -6,6 +6,7 @@ import {
 } from "../errors/translatable.ts";
 import * as Schema from "effect/Schema";
 import { replaceTextRange } from "@t3tools/shared/composerTrigger";
+import { transcriptAfter } from "@t3tools/shared/speech";
 
 import {
   VoiceTranscriptionError,
@@ -88,6 +89,20 @@ export function voiceInputBlocksSubmission(state: VoiceInputState): boolean {
   );
 }
 
+export function shouldDictateOnTap(
+  tapToDictate: boolean,
+  editorFocused: boolean,
+  voice: { readonly isAvailable: boolean; readonly state: VoiceInputState },
+): boolean {
+  return (
+    tapToDictate &&
+    !editorFocused &&
+    voice.isAvailable &&
+    voice.state.errorAction !== "settings" &&
+    !voiceInputBlocksSubmission(voice.state)
+  );
+}
+
 export type VoiceDraftSnapshot = {
   readonly ownerKey: string;
   readonly text: string;
@@ -162,17 +177,21 @@ type TranscriptCommitResult =
       readonly kind: "commit";
       readonly text: string;
       readonly selection: { readonly start: number; readonly end: number };
+      /** The transcript's own range, with any spaces added around it. */
+      readonly inserted: { readonly start: number; readonly end: number };
     }
   | { readonly kind: "stale" }
   | { readonly kind: "empty" };
 
 const WORD_SPACELESS_LANGUAGES = new Set(["ja", "zh", "cmn", "yue", "th", "lo", "km", "my"]);
 
+const languageOf = (locale: string) => locale.split(/[-_]/)[0]!.toLowerCase();
+
 const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff;
 const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;
 
-// Where `position` in `before` lands in `text`, placed after anything inserted at it.
-function mapPosition(before: string, text: string, position: number, suffixFirst: boolean) {
+// The range of `before` that an edit replaced to produce `text`.
+function editedRange(before: string, text: string, suffixFirst: boolean) {
   const shared = Math.min(before.length, text.length);
   const matchesFromEnd = (offset: number) =>
     before[before.length - 1 - offset] === text[text.length - 1 - offset];
@@ -187,9 +206,15 @@ function mapPosition(before: string, text: string, position: number, suffixFirst
   while (prefix < shared - suffix && before[prefix] === text[prefix]) prefix += 1;
   if (prefix > 0 && isHighSurrogate(before.charCodeAt(prefix - 1))) prefix -= 1;
   if (!suffixFirst) scanSuffix(shared - prefix);
-  if (position < prefix) return position;
-  if (position >= before.length - suffix) return position + text.length - before.length;
-  return text.length - suffix;
+  return { start: prefix, end: before.length - suffix };
+}
+
+// Where `position` in `before` lands in `text`, placed after anything inserted at it.
+function mapPosition(before: string, text: string, position: number, suffixFirst: boolean) {
+  const { start, end } = editedRange(before, text, suffixFirst);
+  const shift = text.length - before.length;
+  if (position < start) return position;
+  return Math.max(position, end) + shift;
 }
 
 export function resolveTranscriptCommit(
@@ -230,7 +255,7 @@ export function resolveTranscriptCommit(
   const start = unchanged && !keepsDraft ? captured.selection.start : end;
   const pasteSpansStart = edit === "paste" && selection.start < start && selection.end > start;
   const isEmptySelection = start === end;
-  const language = locale.split(/[-_]/)[0]!.toLowerCase();
+  const language = languageOf(locale);
   let insertion = replacement;
   const boundary =
     isEmptySelection && end === text.length && captured.appendBoundary?.(text, replacement);
@@ -296,6 +321,7 @@ export function resolveTranscriptCommit(
       kind: "commit",
       text: text.slice(0, start) + tail + insertion + text.slice(Math.max(end, selection.end)),
       selection: { start: selection.start, end: start + tail.length },
+      inserted: { start: start + tail.length, end: start + tail.length + insertion.length },
     };
   }
   const result = replaceTextRange(text, start, end, insertion);
@@ -311,6 +337,118 @@ export function resolveTranscriptCommit(
         : selection.end <= start
           ? selection
           : { start: result.cursor, end: result.cursor },
+    inserted: { start, end: start + insertion.length },
+  };
+}
+
+/** Where a transcript that is still being spoken sits in its draft. */
+type PlacedTranscript = {
+  /** The whole draft, including the transcript. */
+  readonly text: string;
+  readonly start: number;
+  readonly end: number;
+  readonly transcript: string;
+  /** The opening of the transcript that an edit made part of the user's own text. */
+  readonly kept: string;
+  /** The selected text the first words took the place of. */
+  readonly replaced: string;
+};
+
+type TranscriptCommit = Extract<TranscriptCommitResult, { kind: "commit" }>;
+type PlacedTranscriptResult =
+  | (TranscriptCommit & { readonly placed: PlacedTranscript })
+  | Exclude<TranscriptCommitResult, TranscriptCommit>;
+
+/**
+ * Finds the transcript again after the user edited the draft. An edit that touches it makes the
+ * words shown so far theirs, and later words continue after the edit.
+ */
+function followEdit(placed: PlacedTranscript, text: string): PlacedTranscript {
+  if (text === placed.text) return placed;
+  const shift = text.length - placed.text.length;
+  // Repeated letters leave the edit's position ambiguous, so either reading may clear it.
+  const edits = [false, true].map((suffixFirst) => editedRange(placed.text, text, suffixFirst));
+  const continues = edits.some((edit) => edit.start === placed.end && edit.end === placed.end);
+  if (!continues) {
+    if (edits.some((edit) => edit.start >= placed.end)) return { ...placed, text };
+    if (edits.some((edit) => edit.end <= placed.start))
+      return { ...placed, text, start: placed.start + shift, end: placed.end + shift };
+  }
+  const end = Math.max(placed.end, edits[0]!.end) + shift;
+  return { ...placed, text, start: end, end, kept: placed.transcript };
+}
+
+function replaceSpan(draft: VoiceDraftSnapshot, start: number, end: number, replacement: string) {
+  const position = (value: number) =>
+    value <= start ? value : start + replacement.length + Math.max(0, value - end);
+  return {
+    text: draft.text.slice(0, start) + replacement + draft.text.slice(end),
+    selection: { start: position(draft.selection.start), end: position(draft.selection.end) },
+  };
+}
+
+/** Puts the transcript so far in the draft, replacing what an earlier call placed there. */
+function placeTranscript(
+  captured: VoiceDraftSnapshot,
+  previous: PlacedTranscript | null,
+  current: VoiceDraftSnapshot | null,
+  transcript: string,
+  locale: string,
+  edit?: "paste",
+): PlacedTranscriptResult {
+  if (!current || current.ownerKey !== captured.ownerKey) return { kind: "stale" };
+  if (!previous) {
+    const result = resolveTranscriptCommit(captured, current, transcript, locale, edit);
+    if (result.kind !== "commit") return result;
+    const { inserted, text } = result;
+    const taken = current.text.length - (text.length - (inserted.end - inserted.start));
+    const replaced = current.text.slice(inserted.start, inserted.start + taken);
+    return { ...result, placed: { ...inserted, text, transcript, kept: "", replaced } };
+  }
+  const { start, end, kept, replaced } = followEdit(previous, current.text);
+  const base = { ownerKey: current.ownerKey, ...replaceSpan(current, start, end, "") };
+  const result = resolveTranscriptCommit(
+    { ...base, selection: { start, end: start } },
+    base,
+    transcriptAfter(kept, transcript, WORD_SPACELESS_LANGUAGES.has(languageOf(locale))),
+    locale,
+    edit,
+  );
+  if (result.kind !== "commit") {
+    // Nothing is left to show, but the words an edit kept are still in the draft.
+    if (!kept) return { kind: "empty" };
+    const inserted = { start, end: start };
+    const { text, selection } = base;
+    const placed = { ...inserted, text, transcript, kept, replaced };
+    return { kind: "commit", text, selection, inserted, placed };
+  }
+  const placed = { ...result.inserted, text: result.text, transcript, kept, replaced };
+  if (edit === "paste") return { ...result, placed };
+  // A caret inside the transcript stays there instead of jumping past the new words.
+  const after = (position: number) =>
+    position >= end
+      ? position + result.text.length - current.text.length
+      : position <= start
+        ? position
+        : Math.min(position, placed.end);
+  return {
+    ...result,
+    selection: { start: after(current.selection.start), end: after(current.selection.end) },
+    placed,
+  };
+}
+
+/** Takes an unfinished transcript back out of the draft, leaving the user's edits. */
+function removeTranscript(
+  previous: PlacedTranscript,
+  current: VoiceDraftSnapshot,
+): TranscriptCommit {
+  const { start, end, kept, replaced } = followEdit(previous, current.text);
+  const restored = kept ? "" : replaced;
+  return {
+    kind: "commit",
+    ...replaceSpan(current, start, end, restored),
+    inserted: { start, end: start + restored.length },
   };
 }
 
@@ -414,6 +552,7 @@ export class VoiceInputController {
   private postProcessingAbortController: AbortController | null = null;
   private skipPostProcessingRequested = false;
   private capturedDraft: VoiceDraftSnapshot | null = null;
+  private placedTranscript: PlacedTranscript | null = null;
   private recordingUri: string | null = null;
   private readonly ownedRecordingUris = new Set<string>();
   private recordingConfigured = false;
@@ -529,7 +668,12 @@ export class VoiceInputController {
         const start = this.transcription.start;
         const uri = this.recordingUri;
         this.liveTranscription = runTranscriptionOperation(() =>
-          start(uri, { signal: abortController.signal }),
+          start(uri, {
+            signal: abortController.signal,
+            onText: (transcript) => {
+              if (this.isCurrent(operationToken)) this.showLiveTranscript(transcript);
+            },
+          }),
         ).then(
           (text) => ({ text }),
           (error: unknown) => {
@@ -583,10 +727,12 @@ export class VoiceInputController {
         this.setState(IDLE_STATE);
         return;
       case "recording":
+        this.removeLiveTranscript();
         this.discardRecording(null);
         return;
       case "transcribing":
       case "post-processing":
+        this.removeLiveTranscript();
         this.invalidateOperation();
         this.setState(IDLE_STATE);
         return;
@@ -789,12 +935,7 @@ export class VoiceInputController {
         await pendingInput;
         if (!this.isCurrent(operationToken)) return;
       }
-      const result = resolveTranscriptCommit(
-        capturedDraft,
-        this.dependencies.readDraft(),
-        transcript,
-        transcription.locale,
-      );
+      const result = this.commitTranscript(transcript, capturedDraft, transcription.locale);
       if (result.kind === "stale") {
         this.setError(
           msg("The draft changed while voice input was running. The transcript was not added."),
@@ -804,14 +945,11 @@ export class VoiceInputController {
         return;
       }
       if (result.kind === "empty") {
+        this.removeLiveTranscript();
         this.setError(msg("No speech was detected."), "retry", "no-speech");
         return;
       }
 
-      const { locale } = transcription;
-      this.dependencies.commitDraft(result.text, result.selection, (draft, edit) =>
-        resolveTranscriptCommit(capturedDraft, draft, transcript, locale, edit),
-      );
       this.dependencies.onDraftCommitted?.();
       this.setState(IDLE_STATE);
     } catch (error) {
@@ -826,6 +964,47 @@ export class VoiceInputController {
       this.finishing = false;
       await this.releaseResources(pendingRelease);
     }
+  }
+
+  private commitTranscript(
+    transcript: string,
+    captured: VoiceDraftSnapshot,
+    locale: string,
+  ): TranscriptCommitResult {
+    const previous = this.placedTranscript;
+    const place = (draft: VoiceDraftSnapshot | null, edit?: "paste") =>
+      placeTranscript(captured, previous, draft, transcript, locale, edit);
+    const result = place(this.dependencies.readDraft());
+    if (result.kind !== "commit") return result;
+    this.placedTranscript = result.placed;
+    this.dependencies.commitDraft(result.text, result.selection, place);
+    return result;
+  }
+
+  /** Shows the words recognized so far in the draft while the recording continues. */
+  showLiveTranscript(transcript: string): void {
+    const signal = this.transcriptionAbortController?.signal;
+    if (
+      !this.capturedDraft ||
+      !this.transcription ||
+      !signal ||
+      signal.aborted ||
+      !transcript.trim()
+    )
+      return;
+    if (transcript === this.placedTranscript?.transcript) return;
+    // Uncommitted input keeps the draft for itself; the next words try again.
+    if (this.dependencies.waitForDraft?.(signal)) return;
+    this.commitTranscript(transcript, this.capturedDraft, this.transcription.locale);
+  }
+
+  private removeLiveTranscript(): void {
+    const placed = this.placedTranscript;
+    this.placedTranscript = null;
+    const draft = placed && this.dependencies.readDraft();
+    if (!draft || draft.ownerKey !== this.capturedDraft?.ownerKey) return;
+    const { text, selection } = removeTranscript(placed, draft);
+    this.dependencies.commitDraft(text, selection, (edited) => removeTranscript(placed, edited));
   }
 
   private async discardRecording(failure: VoiceInputFailure | null): Promise<void> {
@@ -857,6 +1036,7 @@ export class VoiceInputController {
     releaseSession(this.sessionToken);
     this.sessionToken = null;
     this.capturedDraft = null;
+    this.placedTranscript = null;
     this.transcription = null;
     this.recordingHandler = null;
     this.transcriptionAbortController = null;

@@ -105,6 +105,8 @@ export function useCompactComposerEditor(
       isRTL,
     });
     const progress = expansion.value;
+    // Keep the whole row tappable while centering the shorter native text view.
+    const padding = compactBottom * (1 - progress);
     // Hanging from the row top lets the text ride the growing edge and ignore the stale
     // height measured while it still wrapped in the compact slot. Layout props only:
     // Reanimated applies transforms frames ahead of layout, which tore the text from its frame.
@@ -113,8 +115,9 @@ export function useCompactComposerEditor(
       overflow: "hidden",
       // The compact slot is unknown until its first layout, so the editor would draw over the + button.
       opacity: isExpanded || editorWidth.value > 0 ? 1 : 0,
-      height,
-      top: compactBottom * (1 - progress),
+      height: height + 2 * padding,
+      paddingVertical: padding,
+      top: 0,
       left: compactInsets.left + (EXPANDED_EDITOR_INSET - compactInsets.left) * progress,
       // Snapping the far edge keeps the line from rewrapping while the near edge moves.
       right: isExpanded ? EXPANDED_EDITOR_INSET : compactInsets.right,

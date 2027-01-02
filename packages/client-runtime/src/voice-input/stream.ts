@@ -26,6 +26,8 @@ export function openSpeechStream(input: {
   readonly onText: (text: SpeechStreamText) => void;
   readonly onError: (error: Error) => void;
   readonly createSocket?: (url: string) => WebSocket;
+  /** How long the environment may stay silent before the stream fails. */
+  readonly responseTimeoutMs?: number;
 }) {
   input.signal.throwIfAborted();
   const socket = (input.createSocket ?? ((url) => new WebSocket(url)))(input.url);
@@ -91,7 +93,7 @@ export function openSpeechStream(input: {
     clearTimeout(timer);
     timer = setTimeout(
       () => fail(translatableError(msg("Live transcription stopped responding."))),
-      120_000,
+      input.responseTimeoutMs ?? 120_000,
     );
   };
   const abort = () => fail(translatableError(msg("Voice transcription was cancelled.")), false);
@@ -172,12 +174,15 @@ export function openSpeechStream(input: {
   armTimeout();
   if (input.signal.aborted) abort();
   return {
-    feed: (pcm: Float32Array) => {
+    /** Bytes are sent as they are, so they must already be in `audioEncoding`. */
+    feed: (pcm: Float32Array | Uint8Array) => {
       if (closed || finishing) return;
       const bytes =
-        input.audioEncoding === "pcm16"
-          ? encodeSpeechPcm16(pcm)
-          : new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength).slice();
+        pcm instanceof Uint8Array
+          ? pcm
+          : input.audioEncoding === "pcm16"
+            ? encodeSpeechPcm16(pcm)
+            : new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength).slice();
       if (bytes.byteLength > 0) {
         pending.push(bytes);
         pendingBytes += bytes.byteLength;

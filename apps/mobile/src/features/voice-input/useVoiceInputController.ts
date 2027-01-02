@@ -15,7 +15,12 @@ import { selectedIssueKeyOf } from "../issues/issueParams";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 import { useGlobalVoiceInput, voiceInputAvailableAtom } from "./VoiceInputProvider";
-import { prewarmVoiceDestination, voicePrewarmConnectionAtom } from "./voiceDestination";
+import {
+  prewarmVoiceDestination,
+  renewVoiceStreamAccess,
+  VOICE_PREWARM_INTERVAL_MS,
+  voicePrewarmConnectionAtom,
+} from "./voiceDestination";
 import { createVoiceInputTarget, type VoiceInputTarget } from "./voiceInputSession";
 
 const IDLE_STATE: VoiceInputState = { phase: "idle", error: null, errorAction: null };
@@ -169,11 +174,14 @@ export function useVoiceInputController(input: {
   const prewarmConnection = useAtomValue(voicePrewarmConnectionAtom);
   useFocusEffect(
     useCallback(() => {
-      if (micVisible && prewarmConnection) {
-        prewarmVoiceDestination(prewarmConnection, () =>
-          appAtomRegistry.get(voiceInputAvailableAtom),
-        );
-      }
+      if (!micVisible || !prewarmConnection) return;
+      const canStart = () => appAtomRegistry.get(voiceInputAvailableAtom);
+      prewarmVoiceDestination(prewarmConnection, canStart);
+      const renewal = setInterval(
+        () => renewVoiceStreamAccess(prewarmConnection, canStart),
+        VOICE_PREWARM_INTERVAL_MS,
+      );
+      return () => clearInterval(renewal);
     }, [micVisible, prewarmConnection]),
   );
   return {
@@ -182,7 +190,7 @@ export function useVoiceInputController(input: {
     state,
     audioLevels: global.audioLevels,
     elapsedSeconds: global.elapsedSeconds,
-    draftHadText: owns && global.draftHadText,
+    draftHasText: owns && global.draftHasText,
     rawAudio: owns && global.rawAudio,
     isBusy,
     freezesEditor: isBusy && (!input.readResetGeneration || sendPending),

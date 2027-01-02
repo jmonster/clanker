@@ -8,12 +8,26 @@ import {
 } from "@t3tools/client-runtime/voice-input";
 import type { SpeechUpload } from "@t3tools/shared/speech";
 
+import type { ListenToRecording } from "../../native/liveVoiceAudio";
+
+type LiveSpeechStream = {
+  readonly feed: (pcm16: Uint8Array) => void;
+  readonly finish: () => Promise<string>;
+};
+
 export function createEnvironmentTranscriber(input: {
   readonly canSend: () => boolean;
   readonly prepare: (signal: AbortSignal) => Promise<string>;
   readonly readM4a?: ((path: string) => Promise<Uint8Array>) | undefined;
   readonly decode: (uri: string) => Promise<Uint8Array>;
   readonly upload: (pcm: SpeechUpload, signal: AbortSignal) => Promise<string>;
+  /** Delivers a recording's audio while it is captured. Absent when the recorder only writes a file. */
+  readonly listen?: ListenToRecording | undefined;
+  /** Null when the environment only takes finished recordings. */
+  readonly openStream?: (options: {
+    readonly signal: AbortSignal;
+    readonly onText: (transcript: string) => void;
+  }) => Promise<LiveSpeechStream | null>;
 }): VoiceTranscriber {
   function check(signal: AbortSignal) {
     throwIfVoiceTranscriptionAborted(signal);
@@ -33,14 +47,47 @@ export function createEnvironmentTranscriber(input: {
         locale = resolved;
       });
       void ready.catch(() => {});
+      let showText: ((transcript: string) => void) | undefined;
+      // Connect while the microphone starts, so the first words do not wait for the stream.
+      const opening = input.listen
+        ? ready.then(() => input.openStream?.({ signal, onText: (text) => showText?.(text) }))
+        : undefined;
+      void opening?.catch(() => {});
       return {
         get locale() {
           return locale;
         },
-        async start(_uri, { signal }) {
-          await ready;
-          check(signal);
-          return null;
+        async start(uri, { signal, onText }) {
+          showText = onText;
+          // Listen before the microphone starts, so words spoken while the stream opens are kept.
+          const early: Uint8Array[] = [];
+          let feed: LiveSpeechStream["feed"] = (pcm) => void early.push(pcm);
+          const ended = Promise.withResolvers<void>();
+          const end = () => ended.resolve();
+          const subscription = input.listen?.(uri, (pcm, isLast) => {
+            if (pcm.length > 0) feed(pcm);
+            if (isLast) end();
+          });
+          signal.addEventListener("abort", end, { once: true });
+          try {
+            await ready;
+            check(signal);
+            try {
+              const stream = await opening;
+              if (!stream) return null;
+              for (const pcm of early.splice(0)) stream.feed(pcm);
+              feed = stream.feed;
+              await ended.promise;
+              return await stream.finish();
+            } catch {
+              // The connection failed, but the finished recording can still be uploaded.
+              check(signal);
+              return null;
+            }
+          } finally {
+            signal.removeEventListener("abort", end);
+            subscription?.remove();
+          }
         },
         async transcribe(uri, { signal }) {
           await ready;

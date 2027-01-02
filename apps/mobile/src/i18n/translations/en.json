@@ -8089,5 +8089,7 @@
   "090873a9148d7a14": "Use 48 characters or fewer.",
   "e16b34af251301d1": "Another theme has this name.",
   "b1735c6043d3add0": ["Enter a color such as ", ["example"], "."],
-  "3bc863e1b606f92e": "Paste JSON"
+  "3bc863e1b606f92e": "Paste JSON",
+  "876f52b4fc6c7c64": "Tap to dictate",
+  "08e37e014d92d67a": "Tap the message field to dictate or hold it to select all. Tap the keyboard button to type."
 }

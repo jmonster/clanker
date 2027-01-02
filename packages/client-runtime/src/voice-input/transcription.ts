@@ -16,9 +16,12 @@ export type PreparedVoiceTranscription = {
   /**
    * Runs alongside capture once recording starts. Resolves with the transcript when it
    * transcribed live, or null when `transcribe` still runs after the recording stops.
-   * A rejection stops the recording.
+   * A rejection stops the recording. `onText` receives the whole transcript so far.
    */
-  readonly start?: (uri: string, options: VoiceTranscriptionOptions) => Promise<string | null>;
+  readonly start?: (
+    uri: string,
+    options: VoiceTranscriptionOptions & { readonly onText?: (transcript: string) => void },
+  ) => Promise<string | null>;
   readonly transcribe: (uri: string, options: VoiceTranscriptionOptions) => Promise<string>;
   /** Present when audio streams during capture; `finish` then replaces `transcribe`. */
   readonly streaming?: VoiceStreamingSession | undefined;

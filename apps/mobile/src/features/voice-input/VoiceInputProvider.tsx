@@ -140,13 +140,15 @@ export const voiceInputAtom = Atom.make((get) => {
   });
   const recorder = createLazyVoiceRecorder({
     getDestination: () =>
-      session.getSnapshot().rawAudio || registry.get(voiceRouteAtom) !== null
-        ? "environment"
-        : "local",
+      session.getSnapshot().rawAudio
+        ? "attachment"
+        : registry.get(voiceRouteAtom) !== null
+          ? "environment"
+          : "local",
     create: (destination) =>
-      destination === "local"
-        ? createVoiceRecorder(VOICE_RECORDING_OPTIONS)
-        : new AudioModule.AudioRecorder(VOICE_RECORDING_OPTIONS),
+      destination === "attachment"
+        ? new AudioModule.AudioRecorder(VOICE_RECORDING_OPTIONS)
+        : createVoiceRecorder(VOICE_RECORDING_OPTIONS, destination),
     onStatus: (status: RecordingStatus) => {
       session.controller.handleRecorderStatus({
         isFinished: status.isFinished,
@@ -223,7 +225,11 @@ export const voiceInputAtom = Atom.make((get) => {
     keepAwake: () => keepScreenAwake(`voice-input:${++keepAwakeSequence}`),
   });
   get.subscribe(voiceRouteAtom, () => {
-    if (!session.getSnapshot().rawAudio) session.controller.cancel();
+    const { rawAudio, state } = session.getSnapshot();
+    if (rawAudio) return;
+    // A lost connection also changes the route. The words already in the draft stay there.
+    if (state.phase === "recording") void session.controller.interruptRecording();
+    else session.controller.cancel();
   });
   get.subscribe(rawAudioChoiceAtom, (enabled) => {
     const { rawAudio, state } = session.getSnapshot();

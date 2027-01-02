@@ -30,10 +30,10 @@ export function ScheduledTaskPromptField(props: {
   // The bars cover an empty prompt from the start of recording until the transcript lands. A
   // prompt that already had text stays readable, and its level floats above it instead.
   const dictationCoversDraft =
-    !voice.draftHadText &&
+    !voice.draftHasText &&
     (phase === "recording" || phase === "transcribing" || phase === "post-processing");
   const dictationLevelFloats =
-    voice.draftHadText && (phase === "recording" || phase === "transcribing");
+    voice.draftHasText && (phase === "recording" || phase === "transcribing");
 
   return (
     <View className="gap-2 border-t border-border-subtle px-4 py-3">

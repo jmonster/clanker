@@ -374,3 +374,32 @@ export function decodeSpeechPcmRequest(body: Uint8Array) {
   if (encoding === "m4a") throw new Error("Expected PCM audio.");
   return { pcm: encoding === "pcm16" ? speechPcm16ToFloat32(audio) : audio, options };
 }
+
+/**
+ * The part of `transcript` that follows `opening`, another reading of the same speech. The two
+ * can disagree on words, so `opening` is matched to the closest run of words, not by length.
+ * The speech worker runs this function's source, so it cannot use anything outside itself.
+ */
+export function transcriptAfter(opening: string, transcript: string, spaceless = false): string {
+  if (!opening) return transcript;
+  const unit = spaceless ? /\S/gu : /\S+/gu;
+  const normalize = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") || word;
+  const words = [...transcript.matchAll(unit)];
+  const spoken = words.map(([word]) => normalize(word));
+  const opened = [...opening.matchAll(unit)].map(([word]) => normalize(word));
+  let same = 0;
+  while (same < opened.length && same < spoken.length && opened[same] === spoken[same]) same += 1;
+  // Edit distance from the rest of the opening to every length of what follows.
+  let distances = Array.from({ length: spoken.length - same + 1 }, (_, length) => length);
+  for (const word of opened.slice(same)) {
+    const next = [distances[0]! + 1];
+    for (let length = 1; length < distances.length; length += 1) {
+      const replaced = distances[length - 1]! + (spoken[same + length - 1] === word ? 0 : 1);
+      next.push(Math.min(replaced, distances[length]! + 1, next[length - 1]! + 1));
+    }
+    distances = next;
+  }
+  const matched = same + distances.lastIndexOf(Math.min(...distances));
+  const last = words[matched - 1];
+  return last ? transcript.slice(last.index + last[0].length) : transcript;
+}

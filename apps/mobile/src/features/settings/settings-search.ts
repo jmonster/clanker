@@ -114,6 +114,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg("Model memory"),
     msg("Unload now"),
     msg("Raw audio"),
+    msg("Tap to dictate"),
     msg({ context: "settings search keyword" })`microphone`,
     msg({ context: "settings search keyword" })`dictation`,
     msg({ context: "settings search keyword" })`transcription`,

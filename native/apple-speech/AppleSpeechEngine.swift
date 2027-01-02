@@ -66,6 +66,40 @@ enum AppleSpeechEngine {
     return locale.identifier(.bcp47)
   }
 
+  /// Reports the transcript so far while `audio` is still arriving, then returns the finished one.
+  static func transcribe(
+    _ identifier: String, live audio: AsyncStream<AVAudioPCMBuffer>,
+    onText: @escaping @Sendable (String) -> Void
+  ) async throws -> String {
+    try requireAvailable()
+    let transcriber = SpeechTranscriber(
+      locale: Locale(identifier: identifier), preset: .progressiveTranscription)
+    let analyzer = SpeechAnalyzer(modules: [transcriber])
+    let collector = Task { () throws -> String in
+      var finished = ""
+      for try await result in transcriber.results {
+        // Results carry their own leading spaces, so languages without word spaces join correctly.
+        let text = finished + String(result.text.characters)
+        if result.isFinal { finished = text }
+        onText(text)
+      }
+      return finished
+    }
+    do {
+      if let lastSampleTime = try await analyzer.analyzeSequence(audio.map { AnalyzerInput(buffer: $0) }) {
+        try await analyzer.finalizeAndFinish(through: lastSampleTime)
+      } else {
+        await analyzer.cancelAndFinishNow()
+      }
+      return try await collector.value
+    } catch {
+      collector.cancel()
+      await analyzer.cancelAndFinishNow()
+      _ = try? await collector.value
+      throw error
+    }
+  }
+
   static func transcribe(_ identifier: String, file: URL) async throws -> String {
     try requireAvailable()
     guard file.isFileURL else { throw CocoaError(.fileReadUnsupportedScheme) }

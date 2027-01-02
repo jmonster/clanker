@@ -129,6 +129,51 @@ it("returns streaming previews and final text from an isolated process", async (
   }
 });
 
+it("previews the newest words early and leaves the transcript to the accurate stream", async () => {
+  const model = await loadNativeSpeechModel(
+    "unused.gguf",
+    new AbortController().signal,
+    `data:text/javascript,${encodeURIComponent(`
+      const words = { 560: ["I", " scream", " melts."], 160: ["Ice", " cream", " melts", " fast"] };
+      const ahead = { 560: 0, 160: 1 };
+      export const TranscribeModel = { load: async () => {
+        let streaming = false;
+        return {
+          device: { deviceType: "gpu" }, capabilities: { supportsStreaming: true },
+          supports: () => false, accepts: () => true,
+          createSession: () => ({ dispose() {}, stream: async ({ family: { chunkMs } }) => {
+            if (streaming) throw new Error("One stream per model");
+            streaming = true;
+            let heard = ahead[chunkMs];
+            const text = () => words[chunkMs].slice(0, heard).join("");
+            return {
+              feed: async () => { heard += 1; return { committedChanged: true }; },
+              finalize: async () => {}, reset() { streaming = false; },
+              get text() { return { full: text(), committed: text(), tentative: "" }; },
+            };
+          } }),
+        };
+      } };
+    `)}`,
+  );
+  try {
+    for (let recording = 0; recording < 2; recording += 1) {
+      await model.begin({ timestamps: "none" }, false);
+      const shown = [];
+      for (let chunk = 0; chunk < 3; chunk += 1)
+        shown.push((await model.feed(new Float32Array(512))).text);
+      expect(shown).toEqual([
+        { committed: "I", tentative: " cream" },
+        { committed: "I scream", tentative: " melts" },
+        { committed: "I scream melts.", tentative: " fast" },
+      ]);
+      expect(await model.finish()).toBe("I scream melts.");
+    }
+  } finally {
+    await model.dispose();
+  }
+});
+
 const vadFixture = ({
   streaming = false,
   failVad = false,

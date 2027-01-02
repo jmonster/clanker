@@ -287,10 +287,6 @@ export function ComposerDictationError(props: {
   );
 }
 
-/**
- * Single-slot dictation button: mic when idle or errored, stop while recording,
- * and a non-tappable spinner while preparing or finishing.
- */
 export function ComposerDictationButton(props: {
   readonly size?: "regular" | "large";
   readonly state: VoiceInputState;
@@ -299,6 +295,7 @@ export function ComposerDictationButton(props: {
   readonly isAvailable: boolean;
   readonly disabled?: boolean;
   readonly onStart: () => void;
+  readonly onShowKeyboard?: (() => void) | undefined;
   readonly onStop: () => void;
   readonly onCancel: () => void;
 }) {
@@ -319,6 +316,17 @@ export function ComposerDictationButton(props: {
     );
   }
 
+  if (props.onShowKeyboard) {
+    return (
+      <VoiceActionButton
+        size={props.size}
+        accessibilityLabel={gt`Show keyboard`}
+        icon="keyboard"
+        onPress={props.onShowKeyboard}
+        disabled={props.disabled}
+      />
+    );
+  }
   const openSettings = phase === "error" && props.state.errorAction === "settings";
   const busy = phase === "preparing" || phase === "transcribing" || phase === "post-processing";
   const recording = phase === "recording";

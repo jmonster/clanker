@@ -2,6 +2,8 @@
 
 Press the microphone or `mod+shift+d` on web or desktop. **Stop** lets you review the draft. **Send** finishes and submits immediately. Escape discards. Browser recording needs HTTPS or localhost. Use desktop for remote HTTP hosts.
 
+On iPhone, words appear in the draft as you speak, on-device or through an environment whose model supports it. Recognition can still correct them until you stop. Your edits stay in the draft, and new speech continues after them. If the connection drops, the recording is transcribed when you stop.
+
 ## Choose where audio goes
 
 Open **Settings → Voice → Transcribe with** (**Transcribe on** on mobile).

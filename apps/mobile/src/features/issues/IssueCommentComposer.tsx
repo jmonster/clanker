@@ -98,13 +98,13 @@ export function IssueCommentComposer(props: {
   const voicePresentation = resolveVoiceComposerPresentation(voiceInput.state, m);
   // The bars cover the draft from the start of recording until the transcript lands.
   const dictationCoversDraft =
-    !voiceInput.draftHadText &&
+    !voiceInput.draftHasText &&
     (voiceInput.state.phase === "recording" ||
       voiceInput.state.phase === "transcribing" ||
       voiceInput.state.phase === "post-processing");
   // A comment that already had text stays readable; its level floats above the composer instead.
   const dictationLevelFloats =
-    voiceInput.draftHadText &&
+    voiceInput.draftHasText &&
     (voiceInput.state.phase === "recording" || voiceInput.state.phase === "transcribing");
   const firstLineHeight = Math.ceil(bodyText.lineHeight);
   const locked = posting || voiceInput.blocksSubmission;

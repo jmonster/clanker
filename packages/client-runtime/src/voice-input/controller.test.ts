@@ -362,6 +362,95 @@ describe("resolveTranscriptCommit", () => {
 describe("VoiceInputController", () => {
   beforeEach(() => resetVoiceInputGlobalsForTests());
 
+  describe("live transcript", () => {
+    async function speakInto(text: string, selection = { start: text.length, end: text.length }) {
+      const current = { text, selection };
+      const finished = deferred<string | null>();
+      let say!: (transcript: string) => void;
+      const { controller } = createHarness({
+        getTranscriber: () => ({
+          prepare: async () => ({
+            locale: "en-US",
+            start: (_uri, { onText }) => {
+              say = onText!;
+              return finished.promise;
+            },
+            transcribe: async () => "uploaded recording",
+          }),
+        }),
+        readDraft: () => draft(current),
+        commitDraft: (nextText, nextSelection) => {
+          current.text = nextText;
+          current.selection = nextSelection;
+        },
+      });
+      await controller.start();
+      const stop = (transcript: string | null) => {
+        finished.resolve(transcript);
+        return controller.stop();
+      };
+      const cancel = () => {
+        finished.resolve(null);
+        controller.cancel();
+      };
+      return { current, say, stop, cancel };
+    }
+
+    it("replaces its own words as recognition revises them", async () => {
+      const { current, say, stop } = await speakInto("Fix this: soon", { start: 9, end: 9 });
+      say("I scream");
+      expect(current.text).toBe("Fix this: I scream soon");
+      say("Ice cream melts");
+      expect(current).toEqual({
+        text: "Fix this: Ice cream melts soon",
+        selection: { start: 25, end: 25 },
+      });
+      await stop("Ice cream melts.");
+      expect(current.text).toBe("Fix this: Ice cream melts. soon");
+    });
+
+    it("finishes from the recording when live words stop arriving", async () => {
+      const { current, say, stop } = await speakInto("Note");
+      say("upload");
+      await stop(null);
+      expect(current.text).toBe("Note uploaded recording");
+    });
+
+    it.each([
+      [
+        "typed after them",
+        "hello wold",
+        "hello wold,",
+        "hello world how are you",
+        "hello wold, how are you",
+      ],
+      [
+        "corrected",
+        "hello wold",
+        "hello world",
+        "hello world how are you",
+        "hello world how are you",
+      ],
+      ["deleted", "um hello", "", "um hello there", "there"],
+      ["typed before them", "hello", "Hi hello", "hello there", "Hi hello there"],
+    ])("keeps text the user %s", async (_, spoken, edited, final, expected) => {
+      const { current, say, stop } = await speakInto("");
+      say(spoken);
+      current.text = edited;
+      current.selection = { start: edited.length, end: edited.length };
+      await stop(final);
+      expect(current.text).toBe(expected);
+    });
+
+    it("gives back the draft when cancelled", async () => {
+      const { current, say, cancel } = await speakInto("keep this word", { start: 5, end: 9 });
+      say("that");
+      expect(current.text).toBe("keep that word");
+      cancel();
+      expect(current).toEqual({ text: "keep this word", selection: { start: 9, end: 9 } });
+    });
+  });
+
   it("checks support and permission before recording", async () => {
     const unsupported = createHarness({ getTranscriber: () => null });
     await unsupported.controller.start();
@@ -521,6 +610,7 @@ describe("VoiceInputController", () => {
     await harness.controller.start();
     expect(start).toHaveBeenCalledWith("file:///voice.m4a", {
       signal: expect.any(AbortSignal),
+      onText: expect.any(Function),
     });
     expect(harness.controller.currentState.phase).toBe("recording");
     expect(harness.commits).toEqual([]);

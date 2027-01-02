@@ -13,6 +13,8 @@ import { resolvePendingDictationSend } from "./voiceInputPresentation";
 
 const VOICE_METERING_INTERVAL_MS = 80;
 const NO_SPEECH_NOTE_MS = 2_500;
+/** The editor trails live words by a few frames, so older updates can no longer be waiting on it. */
+const MAX_PENDING_TRANSCRIPTS = 64;
 const IDLE_STATE: VoiceInputState = { phase: "idle", error: null, errorAction: null };
 const SILENT_LEVELS: ReadonlyArray<number> = Array<number>(VOICE_WAVEFORM_SAMPLE_COUNT).fill(0);
 
@@ -37,8 +39,8 @@ export type VoiceInputSnapshot = {
   readonly focusedOwners: ReadonlySet<string>;
   /** The owner waiting for a transcript or recording before sending. */
   readonly pendingSendOwnerKey: string | null;
-  /** The draft already held text when this recording began, so its meter must not cover it. */
-  readonly draftHadText: boolean;
+  /** The draft holds text, from before this recording or from its live words, so its meter must not cover it. */
+  readonly draftHasText: boolean;
   readonly rawAudio: boolean;
 };
 
@@ -96,10 +98,13 @@ export class VoiceInputSession {
   private readonly dependencies: VoiceInputSessionDependencies;
   private target: VoiceInputTarget | null = null;
   private nextTranscriptId = 0;
+  /** Transcript updates the native editor has yet to show, oldest first, and the draft they produce. */
   private transcript: {
-    id: number;
     text: string;
-    rebase: NonNullable<Parameters<VoiceInputTarget["commitDraft"]>[2]>;
+    readonly updates: ReadonlyArray<{
+      readonly id: number;
+      readonly rebase: NonNullable<Parameters<VoiceInputTarget["commitDraft"]>[2]>;
+    }>;
   } | null = null;
   private startRevision: string | number | null = null;
   private pendingSend: {
@@ -114,7 +119,7 @@ export class VoiceInputSession {
     elapsedSeconds: 0,
     focusedOwners: new Set(),
     pendingSendOwnerKey: null,
-    draftHadText: false,
+    draftHasText: false,
     rawAudio: false,
   };
   private readonly listeners = new Set<() => void>();
@@ -140,9 +145,14 @@ export class VoiceInputSession {
       commitDraft: (text, selection, rebase) => {
         // Native events can outlive the hook that started the recording, including after navigation.
         if (rebase && this.target?.readResetGeneration) {
-          this.transcript = { id: ++this.nextTranscriptId, text, rebase };
+          const waiting = this.transcript?.updates.slice(1 - MAX_PENDING_TRANSCRIPTS) ?? [];
+          const updates = [...waiting, { id: ++this.nextTranscriptId, rebase }];
+          this.transcript = { text, updates };
         }
         this.target?.commitDraft(text, selection, rebase);
+        // Without resets to count, the draft's own text is what tells a later change apart.
+        if (this.target && !this.target.readResetGeneration) this.startRevision = text;
+        if (!this.snapshot.draftHasText) this.publish({ ...this.snapshot, draftHasText: true });
       },
       onDraftCommitted: () => {
         if (this.pendingSend?.ownerKey === this.ownerKey) this.pendingSend.committed = true;
@@ -160,7 +170,7 @@ export class VoiceInputSession {
     return {
       idFor: (value: string) => {
         const pending = current();
-        return pending?.text === value ? pending.id : undefined;
+        return pending?.text === value ? pending.updates.at(-1)?.id : undefined;
       },
       rebase: (event: {
         value: string;
@@ -169,21 +179,25 @@ export class VoiceInputSession {
       }) => {
         const pending = current();
         if (!pending || !ownerKey) return;
-        if (
-          event.dictationId === undefined ||
-          event.dictationId === pending.id ||
-          pending.text !== this.target?.readDraft()?.text
-        ) {
+        const { dictationId } = event;
+        const updates =
+          dictationId === undefined ? [] : pending.updates.filter(({ id }) => id > dictationId);
+        if (updates.length === 0 || pending.text !== this.target?.readDraft()?.text) {
           this.transcript = null;
           return;
         }
-        const result = pending.rebase(
-          { ownerKey, text: event.value, selection: event.selection },
-          "text" in event ? "paste" : undefined,
-        );
-        if (result.kind !== "commit") return;
-        pending.text = result.text;
-        return { value: result.text, selection: result.selection };
+        let draft: VoiceDraftSnapshot = {
+          ownerKey,
+          text: event.value,
+          selection: event.selection,
+        };
+        for (const { rebase } of updates) {
+          const result = rebase(draft, "text" in event ? "paste" : undefined);
+          if (result.kind !== "commit") return;
+          draft = { ownerKey, text: result.text, selection: result.selection };
+        }
+        this.transcript = { text: draft.text, updates };
+        return { value: draft.text, selection: draft.selection };
       },
     };
   }
@@ -272,7 +286,7 @@ export class VoiceInputSession {
     this.publish({
       ...this.snapshot,
       rawAudio,
-      draftHadText: (draft?.text.trim().length ?? 0) > 0,
+      draftHasText: (draft?.text.trim().length ?? 0) > 0,
     });
     return this.controller.start();
   }

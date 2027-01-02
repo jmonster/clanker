@@ -719,6 +719,7 @@ function useGrantEnvironment() {
 export function VoiceScreen() {
   const m = useMessages();
   const dictationEnabled = useAtomValue(preferencesAtom, (prefs) => prefs.dictationEnabled);
+  const tapToDictate = useAtomValue(preferencesAtom, (prefs) => prefs.tapToDictate);
   const rawAudioEnabled = useAtomValue(preferencesAtom, (prefs) => prefs.rawAudioEnabled);
   const preferencesLoaded = useAtomValue(preferencesLoadedAtom);
   const navigation = useNavigation<StackNavigationProp<SettingsRoutes>>();
@@ -729,14 +730,19 @@ export function VoiceScreen() {
   const grantEnvironmentId = grantEnvironment?.entry.target.environmentId ?? null;
   const grantLabel = grantEnvironment?.entry.target.label ?? "";
 
-  async function saveToggle(key: "dictationEnabled" | "rawAudioEnabled", value: boolean) {
+  const toggleLabels = {
+    dictationEnabled: m(msg("Enable dictation")),
+    tapToDictate: m(msg("Tap to dictate")),
+    rawAudioEnabled: m(msg("Raw audio")),
+  };
+  async function saveToggle(key: keyof typeof toggleLabels, value: boolean) {
     try {
       await savePreferences({ [key]: value });
     } catch {
       if (readPreferences()[key] !== value) return;
       const retry = await confirmAlert({
         title: m(msg("Could not save settings")),
-        message: key === "dictationEnabled" ? m(msg("Enable dictation")) : m(msg("Raw audio")),
+        message: toggleLabels[key],
         confirmTitle: m(msg("Retry")),
       });
       if (retry && readPreferences()[key] === value) void saveToggle(key, value);
@@ -747,10 +753,21 @@ export function VoiceScreen() {
     <SettingsPage>
       <GroupedSection>
         <ToggleRow
-          title={m(msg("Enable dictation"))}
+          title={toggleLabels.dictationEnabled}
           value={dictationEnabled}
           disabled={!preferencesLoaded}
           onChange={(value) => void saveToggle("dictationEnabled", value)}
+        />
+        <ToggleRow
+          title={toggleLabels.tapToDictate}
+          description={m(
+            msg(
+              "Tap the message field to dictate or hold it to select all. Tap the keyboard button to type.",
+            ),
+          )}
+          value={tapToDictate}
+          disabled={!preferencesLoaded || !dictationEnabled}
+          onChange={(value) => void saveToggle("tapToDictate", value)}
         />
       </GroupedSection>
       <GroupedSection title={m(msg("Transcribe on"))}>
@@ -863,7 +880,7 @@ export function VoiceScreen() {
 
       <GroupedSection>
         <ToggleRow
-          title={m(msg("Raw audio"))}
+          title={toggleLabels.rawAudioEnabled}
           description={m(
             msg("Attach a recording instead of transcribing it when the model supports audio."),
           )}
